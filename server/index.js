@@ -7,6 +7,10 @@ const where = config.databaseUrl.startsWith('file:') ? `file ${config.databaseUr
 db.init()
     .then(() => {
         console.log(`Database ready (${where})`)
+        return require('./db/repos').users.count()
+    })
+    .then((accounts) => {
+        if (accounts === 0) require('./lib/setup').announce()
         app.listen(config.port, () => console.log(`Listening on port ${config.port}`))
     })
     .catch((err) => {

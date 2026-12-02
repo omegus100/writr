@@ -12,6 +12,7 @@
 | `SESSION_DAYS` | No | How long a sign-in lasts (default 30) |
 | `MAX_UPLOAD_MB` | No | Largest single upload into the drop zone (default 500) |
 | `LOCAL_MODE` | No | `off` disables local mode (no account yet = this computer is the owner). Default on |
+| `MANUSCRIPTS_DIR` | No | Your writing folder; the Import page scans it by default. Docker: `/manuscripts` (mount it read-only with `MANUSCRIPTS_PATH`) |
 | `CLIENT_DIST` | Docker only | Folder of the built client for Express to serve |
 
 ## Client (`client/.env.*`, committed, public values only)

@@ -1,5 +1,6 @@
 const express = require('express')
 const { users: Users } = require('../db/repos')
+const setup = require('../lib/setup')
 const { verifyPassword, hashPassword, signToken, requireOwner, loginRateLimit } = require('../lib/auth')
 
 const router = express.Router()
@@ -35,6 +36,25 @@ router.get('/status', async (req, res) => {
         res.json({ setupNeeded: (await Users.count()) === 0 })
     } catch {
         res.json({ setupNeeded: false })
+    }
+})
+
+// POST /api/auth/setup { code, email, password } -> { token, user }
+// Creates the first (owner) account with the setup code from the server log. Only while no account exists.
+router.post('/setup', loginRateLimit, async (req, res) => {
+    const email = String(req.body?.email || '').trim().toLowerCase()
+    const password = String(req.body?.password || '')
+    try {
+        if ((await Users.count()) > 0) return res.status(409).json({ message: 'An account already exists. Sign in instead.' })
+        if (!setup.check(req.body?.code)) return res.status(401).json({ message: 'That setup code is wrong. Copy it from the server’s log (it changes on every restart).' })
+        if (!/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({ message: 'Enter an email address.' })
+        if (password.length < 10) return res.status(400).json({ message: 'Use at least 10 characters for the password.' })
+        const user = await Users.create({ email, passwordHash: await hashPassword(password), role: 'owner' })
+        setup.clear()
+        res.status(201).json({ token: signToken(user), user: publicUser(user) })
+    } catch (err) {
+        console.error('Setup error:', err)
+        res.status(500).json({ message: 'Couldn’t create the account. Try again.' })
     }
 })
 

@@ -34,6 +34,15 @@ export function AuthProvider({ children }) {
         return data.user
     }, [qc])
 
+    // First-run setup: create the owner account with the setup code from the server log
+    const setupOwner = useCallback(async (code, email, password) => {
+        const { data } = await api.post('/auth/setup', { code, email, password })
+        setToken(data.token)
+        setUser(data.user)
+        qc.invalidateQueries()
+        return data.user
+    }, [qc])
+
     const logout = useCallback(() => {
         setToken('')
         setUser(null)
@@ -46,9 +55,10 @@ export function AuthProvider({ children }) {
         isOwner: user?.role === 'owner',
         isLocal: Boolean(user?.local),
         login,
+        setupOwner,
         logout,
         replaceToken: (token) => setToken(token),
-    }), [user, checking, login, logout])
+    }), [user, checking, login, setupOwner, logout])
 
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

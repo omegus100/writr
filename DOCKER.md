@@ -1,46 +1,113 @@
-# Self-hosting with Docker
+# Self-hosting with Docker (Portainer / Synology Container Manager)
 
-**One container** serves the website and the API. All data lives in **`/data`**:
+**One container** (`writer`) serves the website and the API. All of the app's data is in **`/data`**:
 
 ```
-/data/ingest/      drop zone: one top-level folder = one project
-/data/library/     app-managed project folders
-/data/config/      import rules, category defaults
 /data/library.db   the database (SQLite, one file)
+/data/library/     the managed library: one folder per project (copies of your files + readable versions)
+/data/ingest/      drop zone for uploads (one top-level folder = one project)
+/data/config/      import rules
 ```
 
-Back up that folder and you've backed up everything. No other containers or services, and nothing
-needs internet access.
+Back up that folder and you've backed up everything. Your own writing folder can be mounted
+**read-only** at `/manuscripts`: the Import page scans it and only ever copies from it.
 
-> Phase 6 of the spec confirms this end to end on the NAS. Until then the image builds and starts,
-> but the only way to import is the CLI below.
+The image is built by GitHub and published as `ghcr.io/omegus100/writer` (Intel/AMD and ARM), so
+the NAS only downloads it. Nothing needs internet access once it's running.
 
-## Run
+## Deploy with Portainer
+
+1. On the NAS, create a folder for the data, e.g. `/volume1/docker/writer`.
+   - *Bringing the library you already imported on your computer?* Copy `server/data/library.db` and the
+     `server/data/library` folder into it now (see "Your existing library" below).
+2. Portainer → **Stacks → + Add stack**, name `writer`.
+3. Build method **Repository**: URL `https://github.com/omegus100/writer`, reference `refs/heads/main`
+   (or the branch you're testing), compose path `docker-compose.yml`.
+   Or **Web editor** and paste `docker-compose.yml`.
+4. **Environment variables → Advanced mode**, paste and fill in:
+   ```
+   SESSION_SECRET=<a long random string>
+   DATA_PATH=/volume1/docker/writer
+   MANUSCRIPTS_PATH=/volume1/<share>/writing
+   PUID=1026
+   PGID=100
+   APP_PORT=8081
+   ```
+   `PUID`/`PGID` = the NAS user that should own the files (Synology: SSH in and run `id`, or use your
+   admin user; 1026/100 is common). That user also needs read access to `MANUSCRIPTS_PATH`.
+   Leave `DATA_PATH` out to use a Docker volume instead of a folder; leave `MANUSCRIPTS_PATH` out if
+   you'll upload instead. The Library app uses 8080, so Writer defaults to 8081.
+5. **Deploy the stack.** The container turns *healthy* in under a minute.
+6. Open `http://<nas-ip>:8081`. The first time, it asks you to **create your account** with a
+   setup code: Containers → **writer** → **Logs**, and copy the code from the box that says
+   "No account yet". (The code changes every time the container restarts and stops working once the
+   account exists.)
+   - Or from the console: Containers → writer → **>_ Console** → Connect,
+     `node scripts/create-owner.js you@example.com`. The same command resets a forgotten password.
+
+**Updating:** Stacks → writer → **Pull and redeploy**. Pin a version with `IMAGE_TAG=0.1.0`.
+
+## Importing
+
+Open **Import** in the app. With `MANUSCRIPTS_PATH` set, leave the folder empty and press **Scan**:
+it scans `/manuscripts` (each folder inside is one project). Nothing is written until you press
+Import, and re-scanning later only offers what's new or changed.
+
+Other ways in:
+- Copy folders into `<DATA_PATH>/ingest` on the NAS and scan `/data/ingest`.
+- Upload: `PUT /api/ingest/files/<path>` (signed in).
+- Command line, in the container console:
+  `node /app/scripts/import.js /manuscripts` (dry run), then add `--apply`.
+
+## Your existing library
+
+Everything you imported on your computer is in `writer/server/data/`: `library.db` plus the
+`library/` folder. File paths in the database are relative, so the two can be copied as they are.
+Copy both into the NAS data folder **before the first start** (or stop the stack, copy, start again).
+
+Your computer used local mode (no account), so the NAS will ask you to create one with the setup
+code on first open. If `MANUSCRIPTS_PATH` points at the same writing folder you imported from,
+scanning it on the NAS finds nothing new.
+
+## Backups
+
+- **Simplest:** include the data folder in Hyper Backup / your NAS backup. For a perfectly
+  consistent copy of the database, stop the container first (Stacks → writer → Stop), or schedule
+  the backup for when you're not importing.
+- Your manuscripts folder is never written to, so back it up as you already do.
+
+## Synology Container Manager (without Portainer)
+
+Container Manager → **Project → Create** → folder `/volume1/docker/writer-stack` → *Create
+docker-compose.yml* → paste `docker-compose.yml`. Put the settings in a `.env` file in that folder
+(from `.env.docker.example`), then start.
+
+## Plain Docker
 
 ```
-docker run -d --name writer -p 8080:5000 \
-  -e SESSION_SECRET=<a long random string> -e PUID=1000 -e PGID=1000 \
-  -v /volume1/docker/writer:/data \
-  ghcr.io/<you>/writer:latest
+docker run -d --name writer -p 8081:5000 \
+  -e SESSION_SECRET=change-me -e PUID=1000 -e PGID=1000 \
+  -v /path/to/writer-data:/data \
+  -v /path/to/writing:/manuscripts:ro \
+  ghcr.io/omegus100/writer:latest
 ```
 
-or `docker compose up -d` with [docker-compose.yml](docker-compose.yml) (settings in a `.env` file,
-see [.env.docker.example](.env.docker.example)). Build locally instead of pulling:
-`docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`.
+Build from source instead: `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`
 
-`PUID`/`PGID`: the NAS user that should own the files (Synology: run `id` over SSH; 1026/100 is common).
+## Settings
 
-First start: create the owner account
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `SESSION_SECRET` | (required) | Signs sign-ins. Keep it private and stable. |
+| `DATA_PATH` | `writer-data` volume | Where `/data` lives on the NAS |
+| `MANUSCRIPTS_PATH` | — | Your writing folder, mounted read-only at `/manuscripts` |
+| `PUID` / `PGID` | `1000` / `1000` | Owner of the files in the data folder |
+| `APP_PORT` | `8081` | Port on the NAS |
+| `IMAGE_TAG` | `latest` | Image version |
+| `TZ` | `UTC` | Timezone |
 
-```
-docker exec -it writer node scripts/create-owner.js you@example.com
-```
+## Health and outside access
 
-## Import
-
-Copy manuscript folders into `/data/ingest` (or upload them: `PUT /api/ingest/files/<path>`), then:
-
-```
-docker exec -it writer node /app/scripts/import.js /data/ingest            # dry run: the plan
-docker exec -it writer node /app/scripts/import.js /data/ingest --apply    # import
-```
+`GET /api/health` → `{ "ok": true, "db": "up" }` (used by the container's health check).
+For access outside your home, put it behind DSM's reverse proxy (Control Panel → Login Portal →
+Advanced → Reverse Proxy) or your existing proxy, with HTTPS.

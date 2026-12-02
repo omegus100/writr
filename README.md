@@ -5,7 +5,7 @@ Each writing project holds its drafts, outlines, characters, world notes, ideas 
 see all projects at once, and open one to see its current draft plus its history.
 
 Status: Phases **1** (importer CLI), **3** (web UI: shelf, project page, reader), **4** (import
-review and editing) and **5** (Listen) are done. See [SPEC.md](SPEC.md) for the full plan and [BACKLOG.md](BACKLOG.md)
+review and editing), **5** (Listen) and **6** (NAS packaging: Portainer, see [DOCKER.md](DOCKER.md)) are done. See [SPEC.md](SPEC.md) for the full plan and [BACKLOG.md](BACKLOG.md)
 for feedback queued for after the planned phases.
 
 - `core/`: import, parsing and comparison. Plain CommonJS with no Express, DOM or file system, so
@@ -83,8 +83,9 @@ npm run dev          # API on :5000, site on http://localhost:3000
 
 **Local mode:** until an account exists, the app trusts requests from the same computer (direct
 connections only, never ones forwarded by a proxy), so there's no sign-in on your own machine.
-Before using it from another device or on the NAS, create an account; from then on everything
-needs sign-in, this computer included:
+Before using it from another device, create an account; from then on everything needs sign-in,
+this computer included. Open the app from the other device and enter the **setup code** the server
+prints in its window (it appears whenever no account exists), or:
 
 ```
 cd server
@@ -95,7 +96,7 @@ Set `LOCAL_MODE=off` to require sign-in even without an account.
 
 - **Home**: rows by status (Currently writing, Shelved, Finished, Ideas). Sort by last edited (the
   date inside the newest draft), title or word count.
-- **Project page**: the current draft (Read; Listen comes later), tabs for Chapters (with Scrivener
+- **Project page**: the current draft (Read, Listen), tabs for Chapters (with Scrivener
   synopses, notes, labels and snapshots), Outline, Characters, World, Ideas, Research and any custom
   categories, and the previous drafts with **Compare to current**.
 - **Import** (in the menu): scan a folder (nothing is written), then change any decision before

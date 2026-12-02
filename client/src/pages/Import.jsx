@@ -75,8 +75,8 @@ export default function Import() {
                 <label className={styles.field}>
                     <span>Folder</span>
                     <input className={styles.input} aria-label="Folder" value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })}
-                        placeholder={defaults?.ingestDir || 'Folder with your manuscripts'} spellCheck={false} />
-                    <small>Each folder inside is one project. Leave empty for the drop zone{defaults ? ` (${defaults.ingestDir})` : ''}.</small>
+                        placeholder={defaults?.defaultSource || 'Folder with your manuscripts'} spellCheck={false} />
+                    <small>Each folder inside is one project. Leave empty for {defaults?.manuscriptsDir ? 'your manuscripts folder' : 'the drop zone'}{defaults ? ` (${defaults.defaultSource})` : ''}.</small>
                 </label>
                 <div className={styles.checks}>
                     <label><input type="checkbox" checked={form.single} onChange={(e) => setForm({ ...form, single: e.target.checked })} /> This folder is one book</label>

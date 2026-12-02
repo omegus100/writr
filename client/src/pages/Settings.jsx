@@ -47,8 +47,9 @@ export default function Settings() {
                 {isLocal ? (
                     <p className={styles.muted}>
                         <strong>Local mode:</strong> no account yet, so this computer is trusted and nothing else can get in.
-                        Before using Writer from another device (or on the NAS), create an account: in the <code>server</code> folder run{' '}
-                        <code>node scripts/create-owner.js you@example.com</code>. Then sign in everywhere, this computer included.
+                        To use Writer from another device, create an account: open Writer on that device and enter the setup code
+                        printed in the server’s window, or in the <code>server</code> folder run <code>node scripts/create-owner.js you@example.com</code>.
+                        Then sign in everywhere, this computer included. (On the NAS you always sign in.)
                     </p>
                 ) : isOwner ? (
                     <>

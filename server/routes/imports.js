@@ -1,6 +1,6 @@
 // Import review (Phase 4): plan an import in the browser, change any decision, then apply it.
 //
-//   GET    /api/imports/defaults            -> { ingestDir }
+//   GET    /api/imports/defaults            -> { ingestDir, manuscriptsDir, defaultSource }
 //   POST   /api/imports/plan                { source?, single?, includeSeen? } -> { id, projects, hint, source }
 //   POST   /api/imports/:id/apply           { projects: [edits] } -> { outcomes }
 //   DELETE /api/imports/:id                 forget a plan
@@ -33,14 +33,22 @@ const bad = (res, message, status = 400) => res.status(status).json({ message })
 const STATUSES = ['writing', 'shelved', 'finished', 'idea']
 const CATEGORY = /^[a-z0-9][a-z0-9 _-]{0,31}$/i
 
+// The mounted manuscripts folder when there is one with something in it, else the drop zone
+function defaultSource() {
+    const dir = config.manuscriptsDir
+    try { if (dir && fs.readdirSync(dir).length) return dir } catch { /* not mounted */ }
+    return config.ingestDir
+}
+
 router.get('/defaults', (req, res) => {
-    res.json({ ingestDir: config.ingestDir })
+    const source = defaultSource()
+    res.json({ ingestDir: config.ingestDir, manuscriptsDir: source === config.ingestDir ? null : source, defaultSource: source })
 })
 
 router.post('/plan', express.json(), async (req, res, next) => {
     try {
         sweep()
-        const source = path.resolve(String(req.body?.source || config.ingestDir))
+        const source = path.resolve(String(req.body?.source || defaultSource()))
         let stat
         try { stat = fs.statSync(source) } catch { return bad(res, `Can’t find ${source}.`) }
         if (!stat.isDirectory()) return bad(res, 'Pick a folder, not a file.')

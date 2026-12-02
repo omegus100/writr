@@ -64,9 +64,10 @@ export default function Home() {
             {projects && !projects.length && (
                 <div className={styles.empty}>
                     <h2>No projects yet</h2>
-                    <p>Put each book in its own folder in the drop zone, then import from the project folder:</p>
-                    <pre>node scripts/import.js "path\to\your\writing"           (see the plan)
-node scripts/import.js "path\to\your\writing" --apply   (import)</pre>
+                    <p>
+                        <Link to="/import">Import your writing</Link>: scan the folder your books are in (one folder per book).
+                        You see everything before anything is imported, and your files are only ever copied.
+                    </p>
                 </div>
             )}
 

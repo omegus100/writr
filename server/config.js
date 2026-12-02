@@ -29,6 +29,9 @@ module.exports = {
   ingestDir: path.join(dataDir, 'ingest'),
   libraryDir: path.join(dataDir, 'library'),
   configDir: path.join(dataDir, 'config'),
+  // Your manuscripts folder, mounted read-only (Docker: MANUSCRIPTS_PATH on the NAS -> /manuscripts).
+  // When set and not empty, the Import page scans it by default.
+  manuscriptsDir: process.env.MANUSCRIPTS_DIR ? path.resolve(process.env.MANUSCRIPTS_DIR) : '',
   // SQLite database: a local file (default, Docker) or a hosted Turso database
   //   file:/data/library.db            local file
   //   libsql://your-db.turso.io        Turso (also set DATABASE_AUTH_TOKEN)

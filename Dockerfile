@@ -29,11 +29,12 @@ COPY server/ ./
 COPY scripts/ /app/scripts/
 COPY --from=client /app/client/build /app/client-dist
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh && mkdir -p /data
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh && mkdir -p /data /manuscripts
 
 ENV PORT=5000 \
     CLIENT_DIST=/app/client-dist \
     DATA_DIR=/data \
+    MANUSCRIPTS_DIR=/manuscripts \
     PUID=1000 \
     PGID=1000
 
