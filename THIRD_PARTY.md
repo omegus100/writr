@@ -42,6 +42,16 @@ Not used, on purpose:
   (BSD-3-Clause) is the likely choice for the side-by-side "Compare to current" view in a later phase.
 - Calibre, Calibre-Web, Audiobookshelf and other GPL projects: no code copied or imported.
 
+## Added for Writer (Phase 3)
+
+| Package | Version | License | Why |
+|---|---|---|---|
+| [pdfjs-dist](https://github.com/mozilla/pdf.js) (client) | 6.5 | Apache-2.0 | The PDF reader. Loaded only when a PDF draft is opened. Its optional native canvas isn't used in the browser. |
+
+The EPUB reader is the app's own: the server extracts each chapter from the EPUB (with core's
+`readEpub`) and the page shows it as HTML. That keeps text in the page (needed for read-aloud
+highlighting later) and avoids epub.js, which is unmaintained. No other new packages.
+
 ## Kept from the Library app
 
 Server (`server/`): express 5, cors, dotenv (BSD-2-Clause), @libsql/client and its native binaries

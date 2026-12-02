@@ -131,3 +131,4 @@ server/uploads/
 
 # Writer data (ingest, library, config, database): real manuscripts, never commit
 /data/
+/server/data-sample/

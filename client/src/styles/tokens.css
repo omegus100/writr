@@ -9,6 +9,8 @@
 :root {
   /* Type */
   --font-sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* Reading: manuscripts and covers. System fonts only (works offline). */
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Times New Roman", serif;
   --text-xs: 0.8125rem;   /* 13px */
   --text-sm: 0.875rem;    /* 14px */
   --text-md: 0.9375rem;   /* 15px, body */
@@ -105,7 +107,7 @@
   color-scheme: dark;
 }
 
-/* Placeholder cover colors (used when a book has no cover image). White text passes 4.5:1 on all. */
+/* Project cover colors (projects have no cover art). White text passes 4.5:1 on all. */
 :root {
   --cover-1: #3F5F7F;
   --cover-2: #6B4E3D;

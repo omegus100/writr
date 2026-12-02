@@ -4,8 +4,8 @@ A self-hosted app for writers to **import, organize, read and listen to their ow
 Each writing project holds its drafts, outlines, characters, world notes, ideas and research. You
 see all projects at once, and open one to see its current draft plus its history.
 
-Status: **Phase 1, the importer CLI** (see [SPEC.md](SPEC.md) for the full plan). The web UI is a
-placeholder until Phase 3.
+Status: **Phase 1** (importer CLI) and **Phase 3** (web UI: home shelf, project page, reader) are
+done. See [SPEC.md](SPEC.md) for the full plan.
 
 - `core/`: import, parsing and comparison. Plain CommonJS with no Express, DOM or file system, so
   the phone app can reuse it later.
@@ -74,12 +74,26 @@ were copied).
 | RTF | built-in parser → HTML → EPUB |
 | Scrivener 2 and 3 | binder order, chapters/scenes, synopses (plus a generated outline), notes, labels/status/keywords, snapshots; Research, Characters, Places and Trash folders sorted into categories |
 
-## Run the server
+## Use the app
 
 ```
-npm run dev          # API on :5000, site on http://localhost:3000
-node server/scripts/create-owner.js you@example.com
+cd server && node scripts/create-owner.js you@example.com   # once: your sign-in (asks for a password)
+npm run dev                                                 # API on :5000, site on http://localhost:3000
 ```
+
+Everything needs sign-in: these are private manuscripts.
+
+- **Home**: rows by status (Currently writing, Shelved, Finished, Ideas). Sort by last edited (the
+  date inside the newest draft), title or word count.
+- **Project page**: the current draft (Read; Listen comes later), tabs for Chapters (with Scrivener
+  synopses, notes, labels and snapshots), Outline, Characters, World, Ideas, Research and any custom
+  categories, and the previous drafts with **Compare to current**.
+- **Reader**: EPUB drafts chapter by chapter (text size, ← → keys, remembers where you were); PDF
+  drafts with pdf.js.
+
+**Try it without your manuscripts:** `node scripts/sample-library.js --serve` builds a sample
+library from the synthetic test material in `server/data-sample` (git-ignored) and starts the API;
+the sample login is in `server/data-sample/LOGIN.txt`. Run the client with `npm run client`.
 
 Docker/NAS: [DOCKER.md](DOCKER.md). Environment variables: [ENV_SETUP.md](ENV_SETUP.md).
 Licenses: [THIRD_PARTY.md](THIRD_PARTY.md) (`npm run licenses` checks every shipped package).
