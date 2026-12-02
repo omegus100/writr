@@ -74,7 +74,9 @@ export default function ProjectPage() {
                             </p>
                             <div className={styles.actions}>
                                 <Link to={readerLink(project.slug, current.slug)} className={buttonClass('primary')}>Read</Link>
-                                <button type="button" className={buttonClass('secondary')} disabled title="Listening arrives in a later update">Listen</button>
+                                {current.reader === 'epub'
+                                    ? <Link to={`${readerLink(project.slug, current.slug)}?listen=1`} className={buttonClass('secondary')}>Listen</Link>
+                                    : <button type="button" className={buttonClass('secondary')} disabled title="Listening works for EPUB drafts; this draft is a PDF">Listen</button>}
                             </div>
                         </div>
                     ) : (

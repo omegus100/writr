@@ -4,8 +4,8 @@ A self-hosted app for writers to **import, organize, read and listen to their ow
 Each writing project holds its drafts, outlines, characters, world notes, ideas and research. You
 see all projects at once, and open one to see its current draft plus its history.
 
-Status: Phases **1** (importer CLI), **3** (web UI: shelf, project page, reader) and **4** (import
-review and editing) are done. See [SPEC.md](SPEC.md) for the full plan and [BACKLOG.md](BACKLOG.md)
+Status: Phases **1** (importer CLI), **3** (web UI: shelf, project page, reader), **4** (import
+review and editing) and **5** (Listen) are done. See [SPEC.md](SPEC.md) for the full plan and [BACKLOG.md](BACKLOG.md)
 for feedback queued for after the planned phases.
 
 - `core/`: import, parsing and comparison. Plain CommonJS with no Express, DOM or file system, so
@@ -106,6 +106,10 @@ Set `LOCAL_MODE=off` to require sign-in even without an account.
   never move.
 - **Reader**: EPUB drafts chapter by chapter (text size, ← → keys, remembers where you were); PDF
   drafts with pdf.js.
+- **Listen** (project page or the reader's Listen button): the device's own voices read the draft
+  aloud, highlighting the sentence being read and carrying on into the next chapter. Click any
+  sentence to start there; speed and voice are remembered. Voices on the device come first (they
+  work offline); online voices are labeled. EPUB drafts only for now (not PDFs).
 
 **Try it without your manuscripts:** `node scripts/sample-library.js --serve` builds a sample
 library from the synthetic test material in `server/data-sample` (git-ignored) and starts the API;

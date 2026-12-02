@@ -5,6 +5,8 @@ import { errorMessage } from '../api/client'
 import { Skeleton } from '../components/Skeleton'
 import { buttonClass } from '../components/Buttons'
 import { words } from '../utils/format'
+import useListen from '../listen/useListen'
+import ListenBar from '../listen/ListenBar'
 import styles from './Reader.module.css'
 
 // pdf.js is big: only load it for PDF drafts
@@ -63,6 +65,7 @@ function EpubReader({ data, slug, draft }) {
         return Number.isInteger(n) && n >= 0 && n < chapters.length ? n : 0
     })
     const [size, setSize] = useState(() => readPref('reader.size', 1))
+    const [listening, setListening] = useState(() => params.get('listen') === '1')
     const restoreScroll = useRef(fromUrl == null && saved?.chapter === index ? saved.scroll : 0)
     const contentRef = useRef(null)
 
@@ -72,6 +75,18 @@ function EpubReader({ data, slug, draft }) {
         setIndex(n)
         setParams({ chapter: String(n) }, { replace: true })
     }, [chapters.length, setParams])
+
+    // Listen: read the chapter aloud; at its end, carry on into the next one
+    const listen = useListen({
+        contentRef,
+        chapterKey: index,
+        onChapterEnd: () => {
+            if (index >= chapters.length - 1) return false
+            go(index + 1)
+            return true
+        },
+    })
+    const closeListen = () => { listen.pause(); setListening(false) }
 
     // Back to where you were in this chapter (once), else the top
     useLayoutEffect(() => {
@@ -123,6 +138,10 @@ function EpubReader({ data, slug, draft }) {
                         {chapters.map((c, i) => <option key={i} value={i}>{c.title}</option>)}
                     </select>
                 </label>
+                <button type="button" className={`${styles.listenToggle} ${listening ? styles.listenOn : ''}`} aria-pressed={listening}
+                    onClick={() => (listening ? closeListen() : setListening(true))}>
+                    Listen
+                </button>
                 <div className={styles.sizes} role="group" aria-label="Text size">
                     <button type="button" onClick={() => changeSize(-1)} disabled={size === 0} aria-label="Smaller text">A−</button>
                     <button type="button" onClick={() => changeSize(1)} disabled={size === SIZES.length - 1} aria-label="Larger text">A+</button>
@@ -132,12 +151,14 @@ function EpubReader({ data, slug, draft }) {
             <article className={styles.column} style={{ '--reader-size': `${SIZES[size]}px` }} aria-label={chapter.title}>
                 <p className={styles.position}>Chapter {index + 1} of {chapters.length} · {words(chapter.words)}</p>
                 {!hasHeading && <h2 className={styles.fallbackHeading}>{chapter.title}</h2>}
-                <div ref={contentRef} className={styles.text} dangerouslySetInnerHTML={{ __html: chapter.html }} />
+                <div ref={contentRef} className={`${styles.text} ${listening ? styles.clickable : ''}`} dangerouslySetInnerHTML={{ __html: chapter.html }}
+                    onClick={listening ? listen.clickToListen : undefined} />
                 <nav className={styles.turns} aria-label="Chapters">
                     <button type="button" className={buttonClass('secondary')} onClick={() => go(index - 1)} disabled={index === 0}>← {index > 0 ? chapters[index - 1].title : 'Previous'}</button>
                     <button type="button" className={buttonClass('primary')} onClick={() => go(index + 1)} disabled={index === chapters.length - 1}>{index < chapters.length - 1 ? chapters[index + 1].title : 'The end'} →</button>
                 </nav>
             </article>
+            {listening && <ListenBar listen={listen} onClose={closeListen} />}
         </>
     )
 }
