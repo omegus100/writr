@@ -10,7 +10,7 @@ export default function Login() {
     const { login, isOwner } = useAuth()
     const navigate = useNavigate()
     const [params] = useSearchParams()
-    const next = params.get('next') || '/library'
+    const next = params.get('next') || '/'
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
     const [error, setError] = useState('')
@@ -29,7 +29,7 @@ export default function Login() {
         setError('')
         try {
             await login(email, password)
-            navigate(next.startsWith('/') ? next : '/library', { replace: true })
+            navigate(next.startsWith('/') ? next : '/', { replace: true })
         } catch (err) {
             setError(errorMessage(err, 'Sign-in failed. Try again.'))
         } finally {
@@ -40,7 +40,7 @@ export default function Login() {
     return (
         <div className={styles.page}>
             <h1 className={styles.title}>Sign in</h1>
-            <p style={{ margin: 0, color: 'var(--color-text-muted)' }}>Sign in to add, edit or remove books. Anyone can browse.</p>
+            <p style={{ margin: 0, color: 'var(--color-text-muted)' }}>Sign in to manage your projects.</p>
 
             {setupNeeded && (
                 <div className={styles.card} role="note">

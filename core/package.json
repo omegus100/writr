@@ -1,0 +1,14 @@
+{
+  "name": "@writer/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Import, parsing and comparison logic shared by the Writer server and (later) the phone app. No Express, no DOM, no file system.",
+  "main": "index.js",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@xmldom/xmldom": "^0.8.15",
+    "jszip": "^3.10.2",
+    "mammoth": "^1.13.0",
+    "pdfjs-dist": "^6.5.438"
+  }
+}

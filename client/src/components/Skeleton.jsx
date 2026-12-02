@@ -8,7 +8,7 @@ export function Skeleton({ width = '100%', height = 16, radius, className = '' }
 
 export function BookGridSkeleton({ count = 10 }) {
     return (
-        <div className={styles.grid} aria-busy="true" aria-label="Loading books">
+        <div className={styles.grid} aria-busy="true" aria-label="Loading">
             {Array.from({ length: count }, (_, i) => (
                 <div key={i} className={styles.card}>
                     <span className={`${styles.block} ${styles.cover}`} />
@@ -35,7 +35,7 @@ export function ListSkeleton({ rows = 5 }) {
 
 export function DetailSkeleton() {
     return (
-        <div className={styles.detail} aria-busy="true" aria-label="Loading book">
+        <div className={styles.detail} aria-busy="true" aria-label="Loading">
             <span className={`${styles.block} ${styles.detailCover}`} />
             <div className={styles.detailText}>
                 <Skeleton width="60%" height={32} />

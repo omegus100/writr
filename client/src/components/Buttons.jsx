@@ -18,7 +18,7 @@ export function GoBackButton({ to, label = 'Back' }) {
     if (to) {
         return <Link to={to} className={styles.back}><BackIcon />{label}</Link>
     }
-    const goBack = () => (window.history.length > 1 ? navigate(-1) : navigate('/library'))
+    const goBack = () => (window.history.length > 1 ? navigate(-1) : navigate('/'))
     return <button type="button" className={styles.back} onClick={goBack}><BackIcon />{label}</button>
 }
 

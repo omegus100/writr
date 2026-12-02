@@ -1,7 +1,7 @@
 # Builds the Docker image and publishes it to GitHub Container Registry:
-#   ghcr.io/omegus100/library:latest   (every push to main)
-#   ghcr.io/omegus100/library:2.0.0    (when a tag like v2.0.0 is pushed)
-#   ghcr.io/omegus100/library:sha-abc1234
+#   ghcr.io/omegus100/writer:latest   (every push to main)
+#   ghcr.io/omegus100/writer:2.0.0    (when a tag like v2.0.0 is pushed)
+#   ghcr.io/omegus100/writer:sha-abc1234
 # Your NAS (Portainer / Container Manager) pulls it, so nothing is built on the NAS.
 # Images are built for Intel/AMD (amd64) and ARM (arm64) NAS models.
 
@@ -36,7 +36,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository_owner }}/library
+          images: ghcr.io/${{ github.repository_owner }}/writer
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}

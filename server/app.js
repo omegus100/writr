@@ -5,7 +5,6 @@ const express = require('express')
 const cors = require('cors')
 const { ping } = require('./db')
 const config = require('./config')
-const google = require('./lib/google')
 const { attachUser } = require('./lib/auth')
 
 const app = express()
@@ -19,7 +18,7 @@ app.use(cors({
         callback(null, !origin || config.clientOrigins.includes(origin))
     },
 }))
-app.use(express.json({ limit: '10mb' })) // cover uploads arrive as data URLs
+app.use(express.json({ limit: '1mb' })) // files never travel as JSON: see routes/ingest.js
 app.use(attachUser)
 
 // Health check for Docker / uptime monitors
@@ -29,25 +28,7 @@ app.get('/api/health', async (req, res) => {
 })
 
 app.use('/api/auth', require('./routes/auth'))
-app.use('/api/books', require('./routes/books'))
-app.use('/api/authors', require('./routes/authors'))
-app.use('/api/series', require('./routes/series'))
-app.use('/api/lookup', require('./routes/lookup'))
-app.use('/api/integrations', require('./routes/integrations'))
-app.use('/api/covers', require('./routes/covers'))
-app.use('/api', require('./routes/stats'))
-app.use('/api', require('./routes/data'))
-
-// Legacy cover proxy used by the previous client version (Google covers only). Safe to remove
-// once the new client is deployed everywhere.
-app.get('/proxy', async (req, res) => {
-    try {
-        const image = await google.fetchCover(String(req.query.url || ''))
-        res.type(image.contentType).send(image.buffer)
-    } catch (err) {
-        res.status(err.status || 502).send('Error fetching image')
-    }
-})
+app.use('/api/ingest', require('./routes/ingest'))
 
 app.use('/api', (req, res) => res.status(404).json({ message: 'Not found' }))
 

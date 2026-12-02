@@ -128,3 +128,6 @@ server/uploads/
 
 # Local SQLite database and cover files (real data)
 /server/data/
+
+# Writer data (ingest, library, config, database): real manuscripts, never commit
+/data/

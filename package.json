@@ -1,19 +1,24 @@
 {
-  "name": "react-rebuild",
-  "version": "1.0.0",
-  "description": "React book library application",
+  "name": "writer",
+  "version": "0.1.0",
+  "description": "Self-hosted app for writers to import, organize, read and listen to their manuscripts",
   "scripts": {
     "start": "concurrently \"npm run server\" \"npm run client\"",
     "dev": "concurrently \"npm run server\" \"npm run client\"",
     "server": "cd server && npm start",
     "client": "cd client && npm start",
     "server-dev": "cd server && npm run dev",
+    "import": "node scripts/import.js",
+    "test": "node --test --test-concurrency=1 \"test/*.test.js\"",
+    "licenses": "node scripts/licenses.js",
+    "install-core": "cd core && npm install",
     "install-server": "cd server && npm install",
     "install-client": "cd client && npm install",
-    "install-all": "npm run install-server && npm run install-client",
+    "install-all": "npm run install-core && npm run install-server && npm run install-client",
     "build": "cd client && npm run build"
   },
   "devDependencies": {
     "concurrently": "^8.2.2"
-  }
+  },
+  "private": true
 }

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ScrivenerProject Version="1.99" Creator="SCRWIN-1.9.16.0">
+<Binder>
+<BinderItem ID="0" Type="DraftFolder" Created="2014-03-01 12:00:00 -0500" Modified="2015-06-10 18:30:00 -0500">
+<Title>Draft</Title>
+<Children>
+<BinderItem ID="3" Type="Text" Created="2014-03-02 12:00:00 -0500" Modified="2015-06-10 18:30:00 -0500">
+<Title>Opening</Title>
+<MetaData><IncludeInCompile>Yes</IncludeInCompile></MetaData>
+</BinderItem>
+<BinderItem ID="4" Type="Text" Created="2014-03-05 12:00:00 -0500" Modified="2015-01-02 09:00:00 -0500">
+<Title>The Letter</Title>
+</BinderItem>
+</Children>
+</BinderItem>
+<BinderItem ID="1" Type="ResearchFolder" Created="2014-03-01 12:00:00 -0500" Modified="2014-03-01 12:00:00 -0500">
+<Title>Research</Title>
+<Children>
+<BinderItem ID="7" Type="Text" Created="2014-04-01 12:00:00 -0500" Modified="2014-04-01 12:00:00 -0500">
+<Title>Lighthouses</Title>
+</BinderItem>
+</Children>
+</BinderItem>
+<BinderItem ID="2" Type="TrashFolder" Created="2014-03-01 12:00:00 -0500" Modified="2014-03-01 12:00:00 -0500">
+<Title>Trash</Title>
+</BinderItem>
+</Binder>
+</ScrivenerProject>

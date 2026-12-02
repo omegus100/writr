@@ -1,4 +1,4 @@
-// Create (or reset the password of) the owner account that can add, edit and delete books.
+// Create (or reset the password of) the owner account that can import and change projects.
 //
 //   node scripts/create-owner.js you@example.com
 //      asks for the password (typed twice, hidden)
@@ -7,7 +7,7 @@
 //      non-interactive
 //
 // Uses DATABASE_URL (default: the local data/library.db). In Docker:
-//   docker exec -it library node scripts/create-owner.js you@example.com
+//   docker exec -it writer node scripts/create-owner.js you@example.com
 
 const readline = require('readline')
 const config = require('../config')

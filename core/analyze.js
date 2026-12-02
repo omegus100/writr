@@ -1,0 +1,319 @@
+// Build the import plan for one project: classify -> group into drafts -> parse -> compare.
+//
+//   analyzeProject({ key, title, files, compiled, known })
+//     files:  [{ path, size, mtime, hash, read() }]   paths relative to the project root; read()
+//             returns the bytes (Uint8Array). The caller does all file I/O.
+//     known:  for a project imported before: { hashes: Set, drafts: [...], pinned }
+//   -> { plan, payload }
+//     plan:    plain JSON (printed, saved, later edited on the review screen)
+//     payload: Map(id -> parsed content) used by apply; never serialized
+//
+// Nothing here writes anything.
+const { groupProject, isManuscriptFile } = require('./classify')
+const { parseManuscript, formatOf } = require('./manuscript')
+const { parseScrivener } = require('./scrivener')
+const { compareDrafts } = require('./compare')
+const { sha256 } = require('./lib/hash')
+const { escapeHtml } = require('./lib/html')
+const { words: toWords, naturalCompare, basename, titleFromName, slugify } = require('./lib/text')
+
+const contentHash = (chapters) => sha256(chapters.map((c) => toWords(c.text).join(' ')).join('\n'))
+
+// A Scrivener draft's binder documents -> EPUB chapters: each top-level item with everything
+// nested under it. Sub-folders become sub-headings; scenes are separated by scene breaks.
+function scrivenerChapters(documents) {
+    const chapters = []
+    let current = null
+    for (const doc of documents) {
+        if (doc.depth === 0 || !current) {
+            current = { title: doc.title, parts: [], kind: 'chapter' }
+            chapters.push(current)
+            if (doc.html) current.parts.push(doc.html)
+            continue
+        }
+        if (doc.kind === 'chapter' && doc.title) current.parts.push(`<h3>${escapeHtml(doc.title)}</h3>`)
+        else if (current.parts.length && doc.html) current.parts.push('<hr/>')
+        if (doc.html) current.parts.push(doc.html)
+    }
+    return chapters.map((c, k) => {
+        const docs = documents.filter((d) => d.chapterIndex === k)
+        return { title: c.title, kind: c.kind, html: c.parts.join('\n'), text: docs.map((d) => d.text).filter(Boolean).join('\n\n'), words: docs.reduce((n, d) => n + d.words, 0) }
+    })
+}
+
+// HTML page for a generated item (Scrivener character sheet, outline...)
+const itemPage = (title, body) => `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title></head>
+<body>
+<h1>${escapeHtml(title)}</h1>
+${body}
+</body></html>
+`
+
+function outlinePage(title, documents) {
+    const rows = documents.filter((d) => d.synopsis || d.kind === 'chapter').map((d) =>
+        `<li style="margin-left:${d.depth * 1.5}em"><strong>${escapeHtml(d.title)}</strong>${d.synopsis ? ` — ${escapeHtml(d.synopsis)}` : ''}</li>`)
+    return itemPage(title, `<ul>\n${rows.join('\n')}\n</ul>`)
+}
+
+function entryPage(entry) {
+    const extra = []
+    if (entry.synopsis) extra.push(`<h2>Synopsis</h2>\n<p>${escapeHtml(entry.synopsis)}</p>`)
+    if (entry.notes) extra.push(`<h2>Notes</h2>\n${entry.notes.split(/\n\s*\n/).map((p) => `<p>${escapeHtml(p)}</p>`).join('\n')}`)
+    return itemPage(entry.title, [entry.html, ...extra].filter(Boolean).join('\n'))
+}
+
+const minDate = (a, b) => (!a ? b : !b ? a : a < b ? a : b)
+const maxDate = (a, b) => (!a ? b : !b ? a : a > b ? a : b)
+
+async function analyzeProject({ key, title, files, compiled, known = null }) {
+    const warnings = []
+    const knownHashes = known?.hashes || new Set()
+    const payload = new Map()
+    const plan = {
+        key,
+        title: title || titleFromName(key),
+        existingProjectId: known?.projectId || null,
+        status: 'writing',
+        categories: compiled.categories,
+        drafts: [],
+        existingDrafts: (known?.drafts || []).map((d) => ({ id: d.id, title: d.title, slug: d.slug, kind: d.kind, words: d.words, date: d.date, position: d.position })),
+        currentDraft: null,
+        items: [],
+        ignored: 0,
+        alreadyImported: 0,
+        warnings,
+    }
+
+    const groups = groupProject(files, compiled)
+    plan.ignored = groups.ignored.length
+    const isKnown = (fs) => fs.length > 0 && fs.every((f) => knownHashes.has(f.hash))
+
+    let n = 0
+    const nextDraftId = () => `d${++n}`
+    let m = 0
+    const nextItemId = () => `i${++m}`
+    const drafts = [] // { plan entry, chapters for comparison }
+
+    // ----- plain draft units (a file, or a folder of chapter files) -----
+    for (const unit of groups.drafts) {
+        if (isKnown(unit.files)) { plan.alreadyImported += unit.files.length; continue }
+        const id = nextDraftId()
+        const parsed = []
+        const unitWarnings = []
+        for (const f of unit.files) {
+            if (!isManuscriptFile(f.path)) continue
+            try {
+                parsed.push({ file: f, out: await parseManuscript({ name: basename(f.path), bytes: await f.read(), mtime: f.mtime }) })
+            } catch (err) {
+                unitWarnings.push(`${f.path}: couldn’t read (${err.message})`)
+            }
+        }
+        if (!parsed.length) { warnings.push(...unitWarnings); continue }
+        const single = parsed.length === 1 && !unit.folder
+        const chapters = parsed.flatMap(({ out, file }) => (out.chapters.length ? out.chapters : [{ title: titleFromName(file.path), html: '', text: '', words: 0, kind: 'chapter' }]))
+        const formats = [...new Set(parsed.map((p) => p.out.format))]
+        let date = null
+        let dateSource = null
+        for (const p of parsed) if (p.out.date && p.out.date === maxDate(date, p.out.date)) { date = p.out.date; dateSource = p.out.dateSource }
+        if (!single && parsed.some((p) => p.out.keepOriginal)) unitWarnings.push(`${unit.key}: EPUB/PDF files inside a multi-file draft are merged as text`)
+        for (const p of parsed) unitWarnings.push(...p.out.warnings)
+        const entry = {
+            id,
+            title: unit.folder ? basename(unit.folder) : titleFromName(unit.key),
+            source: unit.files.map((f) => f.path),
+            sourceRoot: unit.folder || null,
+            format: formats.length === 1 ? formats[0] : 'mixed',
+            words: chapters.reduce((s, c) => s + c.words, 0),
+            chapters: chapters.length,
+            date,
+            dateSource,
+            warnings: unitWarnings,
+        }
+        payload.set(id, {
+            type: 'draft',
+            chapters,
+            images: parsed.flatMap((p) => p.out.images),
+            keepOriginal: single && parsed[0].out.keepOriginal ? parsed[0].file : null,
+            files: unit.files,
+            author: parsed.find((p) => p.out.meta?.author)?.out.meta.author || null,
+        })
+        drafts.push({ entry, chapters, hash: await contentHash(chapters) })
+    }
+
+    // ----- Scrivener projects -----
+    for (const unit of groups.scrivener) {
+        const relFiles = unit.files.map((f) => ({ ...f, path: `${unit.root}/${f.path}` }))
+        if (isKnown(relFiles)) { plan.alreadyImported += relFiles.length; continue }
+        let parsed
+        try {
+            parsed = await parseScrivener({ files: unit.files, compiled })
+        } catch (err) {
+            warnings.push(`${unit.root}: couldn’t read the Scrivener project (${err.message})`)
+            continue
+        }
+        for (const w of parsed.warnings) warnings.push(`${unit.root}: ${w}`)
+        if (!parsed.version) continue
+
+        if (parsed.draft && parsed.draft.documents.length) {
+            const id = nextDraftId()
+            // which EPUB chapter each binder document lands in
+            let k = -1
+            for (const d of parsed.draft.documents) { if (d.depth === 0 || k < 0) k++; d.chapterIndex = k }
+            const chapters = scrivenerChapters(parsed.draft.documents)
+            const entry = {
+                id,
+                title: unit.title,
+                source: [unit.root],
+                sourceRoot: unit.root,
+                format: `scrivener${parsed.version}`,
+                words: parsed.draft.documents.reduce((s, d) => s + d.words, 0),
+                chapters: chapters.length,
+                documents: parsed.draft.documents.length,
+                snapshots: parsed.draft.documents.reduce((s, d) => s + d.snapshots.length, 0),
+                date: parsed.draft.date,
+                dateSource: parsed.draft.dateSource,
+                warnings: [],
+            }
+            payload.set(id, { type: 'draft', chapters, images: [], keepOriginal: null, files: relFiles, scrivener: parsed.draft.documents })
+            drafts.push({ entry, chapters, hash: await contentHash(chapters) })
+
+            if (parsed.draft.documents.some((d) => d.synopsis)) {
+                const itemId = nextItemId()
+                const outlineTitle = `${unit.title} outline`
+                plan.items.push({ id: itemId, category: 'outlines', title: outlineTitle, source: unit.root, generated: true, flagged: false, reason: 'from Scrivener synopses', action: 'import' })
+                payload.set(itemId, { type: 'generated', ext: '.html', content: outlinePage(outlineTitle, parsed.draft.documents) })
+            }
+        }
+        for (const section of parsed.sections) {
+            for (const e of section.entries) {
+                const itemId = nextItemId()
+                plan.items.push({ id: itemId, category: section.category, title: e.title, source: `${unit.root} › ${section.title}`, generated: !e.file, flagged: section.flagged, reason: section.reason, action: 'import' })
+                payload.set(itemId, e.file
+                    ? { type: 'file', file: { ...e.file, path: `${unit.root}/${e.file.path}` }, ext: e.ext }
+                    : { type: 'generated', ext: '.html', content: entryPage(e) })
+            }
+        }
+    }
+
+    // ----- everything else is an item -----
+    const seen = new Map() // hash -> title, to skip duplicate copies of the same file
+    for (const d of payload.values()) for (const f of d.files || []) seen.set(f.hash, f.path)
+    const itemFiles = []
+    for (const it of groups.items) {
+        if (knownHashes.has(it.file.hash)) { plan.alreadyImported++; continue }
+        itemFiles.push(it)
+    }
+
+    // No draft anywhere? Then the main manuscript is the biggest readable document with no other
+    // category, plus any others of similar size (copies are sorted out by the comparison).
+    if (!drafts.length && !plan.existingDrafts.length) {
+        const candidates = []
+        for (const it of itemFiles) {
+            if (it.category !== 'misc' || !formatOf(it.file.path)) continue
+            try {
+                const out = await parseManuscript({ name: basename(it.file.path), bytes: await it.file.read(), mtime: it.file.mtime })
+                if (out.words) candidates.push({ it, out })
+            } catch (err) {
+                warnings.push(`${it.file.path}: couldn’t read (${err.message})`)
+            }
+        }
+        const largest = Math.max(0, ...candidates.map((c) => c.out.words))
+        for (const { it, out } of candidates.filter((c) => c.out.words === largest || c.out.words >= Math.max(1000, largest * 0.3))) {
+            itemFiles.splice(itemFiles.indexOf(it), 1)
+            const id = nextDraftId()
+            const entry = {
+                id,
+                title: titleFromName(it.file.path),
+                source: [it.file.path],
+                sourceRoot: null,
+                format: out.format,
+                words: out.words,
+                chapters: out.chapters.length,
+                date: out.date,
+                dateSource: out.dateSource,
+                warnings: ['Chosen as the main manuscript (no draft clue in the name)', ...out.warnings],
+            }
+            payload.set(id, { type: 'draft', chapters: out.chapters, images: out.images, keepOriginal: out.keepOriginal ? it.file : null, files: [it.file], author: out.meta?.author || null })
+            drafts.push({ entry, chapters: out.chapters, hash: await contentHash(out.chapters) })
+            seen.set(it.file.hash, it.file.path)
+        }
+    }
+
+    for (const it of itemFiles) {
+        const id = nextItemId()
+        const dupOf = seen.get(it.file.hash)
+        plan.items.push({
+            id,
+            category: it.category,
+            title: titleFromName(it.file.path),
+            source: it.file.path,
+            generated: false,
+            flagged: it.flagged,
+            reason: it.reason,
+            action: dupOf ? 'skip' : 'import',
+            note: dupOf ? `same file as ${dupOf}` : null,
+        })
+        if (!dupOf) seen.set(it.file.hash, it.file.path)
+        payload.set(id, { type: 'file', file: it.file })
+    }
+
+    // ----- compare -----
+    const existing = (known?.drafts || []).map((d) => ({ id: d.id, title: d.title, words: d.words, date: d.date, contentHash: d.contentHash, chapters: d.chapters || [], existing: true, kind: d.kind }))
+    const results = compareDrafts([
+        ...drafts.map((d) => ({ id: d.entry.id, title: d.entry.title, words: d.entry.words, date: d.entry.date, contentHash: d.hash, chapters: d.chapters })),
+        ...existing,
+    ])
+    const titleOf = (id) => drafts.find((d) => d.entry.id === id)?.entry.title || existing.find((d) => d.id === id)?.title || null
+    for (const d of drafts) {
+        const r = results.get(d.entry.id)
+        Object.assign(d.entry, {
+            contentHash: d.hash,
+            kind: r.kind,
+            baseDraft: r.partialOf,
+            baseTitle: titleOf(r.partialOf),
+            closest: r.closestId ? { id: r.closestId, title: titleOf(r.closestId) } : null,
+            similarity: r.similarity,
+            changes: r.chapterChanges,
+            suggestion: r.suggestion,
+            action: r.action,
+        })
+    }
+
+    // ----- order, positions, current draft -----
+    const byDate = (a, b) => String(a.date || '').localeCompare(String(b.date || '')) || naturalCompare(a.title, b.title)
+    plan.drafts = drafts.map((d) => d.entry).sort(byDate)
+    let position = Math.max(0, ...plan.existingDrafts.map((d) => d.position || 0))
+    for (const d of plan.drafts) {
+        d.position = d.action === 'import' ? ++position : null
+        d.slug = d.position ? `${String(d.position).padStart(2, '0')}-${slugify(d.title, 'draft')}` : null
+    }
+    if (!known?.pinned) {
+        const full = [...plan.existingDrafts.filter((d) => d.kind !== 'partial'), ...plan.drafts.filter((d) => d.action === 'import' && d.kind === 'full')]
+        const newest = full.sort(byDate).pop()
+        plan.currentDraft = newest ? newest.id : null
+    }
+
+    // ----- warnings about dates -----
+    const counts = new Map()
+    const live = files.filter((f) => !groups.ignored.includes(f))
+    for (const f of live) {
+        if (!f.mtime) continue
+        const s = Math.floor(f.mtime / 1000)
+        counts.set(s, (counts.get(s) || 0) + 1)
+    }
+    for (const [s, count] of counts) {
+        if (count >= 3 && count >= live.length * 0.3) {
+            warnings.push(`${count} of ${live.length} files share the modified time ${new Date(s * 1000).toISOString().replace('.000Z', 'Z')}: they were probably copied, so file dates may not reflect writing order`)
+        }
+    }
+    const fileDated = plan.drafts.filter((d) => d.dateSource === 'file')
+    for (let i = 1; i < fileDated.length; i++) {
+        if (fileDated[i].date && fileDated[i].date === fileDated[i - 1].date) {
+            warnings.push(`“${fileDated[i - 1].title}” and “${fileDated[i].title}” have the same date and no date inside the file: check their order`)
+        }
+    }
+    return { plan, payload }
+}
+
+module.exports = { analyzeProject, contentHash, minDate, maxDate }

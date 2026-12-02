@@ -8,6 +8,8 @@ const config = require('../config')
 let client
 
 // Schema. Additive changes only: add a new numbered step to MIGRATIONS, never edit an old one.
+// JSON columns hold arrays/objects as text. Paths are relative to the library folder (or to the
+// ingest folder for source paths), so a library can be moved to another disk.
 const MIGRATIONS = [
     [
         `CREATE TABLE IF NOT EXISTS users (
@@ -19,75 +21,99 @@ const MIGRATIONS = [
             token_version INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL
         )`,
-        `CREATE TABLE IF NOT EXISTS authors (
-            id TEXT PRIMARY KEY,
-            first_name TEXT NOT NULL,
-            last_name TEXT NOT NULL,
-            owner TEXT
-        )`,
-        `CREATE TABLE IF NOT EXISTS series (
-            id TEXT PRIMARY KEY,
-            title TEXT NOT NULL,
-            author_id TEXT REFERENCES authors(id) ON DELETE SET NULL,
-            owner TEXT
-        )`,
-        `CREATE TABLE IF NOT EXISTS books (
-            id TEXT PRIMARY KEY,
-            title TEXT NOT NULL,
-            description TEXT,
-            publish_date TEXT,
-            page_count INTEGER,
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            author_id TEXT REFERENCES authors(id) ON DELETE SET NULL,
-            series_id TEXT REFERENCES series(id) ON DELETE SET NULL,
-            series_volume REAL,
-            format TEXT NOT NULL DEFAULT '[]',
-            genres TEXT NOT NULL DEFAULT '[]',
-            shelves TEXT NOT NULL DEFAULT '[]',
-            publisher TEXT,
-            isbn TEXT,
-            cover TEXT,
-            reading_status TEXT,
-            started_at TEXT,
-            finished_at TEXT,
-            current_page INTEGER,
-            rating REAL,
-            notes TEXT,
-            owned INTEGER NOT NULL DEFAULT 1,
-            loaned_to TEXT,
-            loaned_at TEXT,
-            owner TEXT
-        )`,
-        `CREATE INDEX IF NOT EXISTS books_title ON books(title COLLATE NOCASE)`,
-        `CREATE INDEX IF NOT EXISTS books_author ON books(author_id)`,
-        `CREATE INDEX IF NOT EXISTS books_series ON books(series_id)`,
-        `CREATE INDEX IF NOT EXISTS books_isbn ON books(isbn)`,
         `CREATE TABLE IF NOT EXISTS settings (
             id INTEGER PRIMARY KEY CHECK (id = 1),
-            reading_goal INTEGER NOT NULL DEFAULT 0
+            data TEXT NOT NULL DEFAULT '{}'
         )`,
-    ],
-    // 2: integrations (Calibre). Settings as JSON; one row per Calibre book, linked to a library book when matched.
-    [
-        `ALTER TABLE settings ADD COLUMN integrations TEXT NOT NULL DEFAULT '{}'`,
-        `CREATE TABLE IF NOT EXISTS calibre_books (
-            calibre_id INTEGER PRIMARY KEY,
-            uuid TEXT,
+        // source_key: the ingest folder (or loose file) the project came from, so re-imports find it
+        `CREATE TABLE IF NOT EXISTS projects (
+            id TEXT PRIMARY KEY,
+            slug TEXT NOT NULL UNIQUE,
             title TEXT NOT NULL,
-            authors TEXT,
-            series TEXT,
-            series_index REAL,
-            isbn TEXT,
-            formats TEXT NOT NULL DEFAULT '[]',
-            has_cover INTEGER NOT NULL DEFAULT 0,
-            last_modified TEXT,
-            book_id TEXT REFERENCES books(id) ON DELETE SET NULL,
-            matched_by TEXT,
-            missing INTEGER NOT NULL DEFAULT 0,
-            synced_at TEXT NOT NULL
+            status TEXT NOT NULL DEFAULT 'writing',
+            current_draft_id TEXT,
+            current_draft_pinned INTEGER NOT NULL DEFAULT 0,
+            collections TEXT NOT NULL DEFAULT '[]',
+            categories TEXT NOT NULL DEFAULT '[]',
+            source_key TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            owner TEXT
         )`,
-        `CREATE INDEX IF NOT EXISTS calibre_books_book ON calibre_books(book_id)`,
+        `CREATE INDEX IF NOT EXISTS projects_source ON projects(source_key)`,
+        `CREATE TABLE IF NOT EXISTS drafts (
+            id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            slug TEXT NOT NULL,
+            title TEXT NOT NULL,
+            position INTEGER NOT NULL,
+            kind TEXT NOT NULL DEFAULT 'full',
+            base_draft_id TEXT REFERENCES drafts(id) ON DELETE SET NULL,
+            word_count INTEGER NOT NULL DEFAULT 0,
+            internal_date TEXT,
+            date_source TEXT,
+            source_format TEXT,
+            source_path TEXT,
+            manuscript_path TEXT,
+            content_hash TEXT,
+            created_at TEXT NOT NULL,
+            UNIQUE (project_id, slug)
+        )`,
+        `CREATE INDEX IF NOT EXISTS drafts_project ON drafts(project_id, position)`,
+        // Chapters/scenes in reading order. depth: nesting in a Scrivener binder (0 = top level).
+        // meta: Scrivener labels, status, keywords, include-in-compile.
+        `CREATE TABLE IF NOT EXISTS documents (
+            id TEXT PRIMARY KEY,
+            draft_id TEXT NOT NULL REFERENCES drafts(id) ON DELETE CASCADE,
+            position INTEGER NOT NULL,
+            depth INTEGER NOT NULL DEFAULT 0,
+            title TEXT,
+            kind TEXT NOT NULL DEFAULT 'chapter',
+            word_count INTEGER NOT NULL DEFAULT 0,
+            text_path TEXT,
+            synopsis TEXT,
+            notes TEXT,
+            meta TEXT NOT NULL DEFAULT '{}'
+        )`,
+        `CREATE INDEX IF NOT EXISTS documents_draft ON documents(draft_id, position)`,
+        // Non-draft material: outlines, characters, world, ideas, research, misc (or custom categories)
+        `CREATE TABLE IF NOT EXISTS items (
+            id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            category TEXT NOT NULL,
+            title TEXT NOT NULL,
+            path TEXT NOT NULL,
+            source_path TEXT,
+            hash TEXT,
+            flagged INTEGER NOT NULL DEFAULT 0,
+            note TEXT,
+            created_at TEXT NOT NULL
+        )`,
+        `CREATE INDEX IF NOT EXISTS items_project ON items(project_id, category)`,
+        `CREATE TABLE IF NOT EXISTS snapshots (
+            id TEXT PRIMARY KEY,
+            document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+            taken_at TEXT,
+            title TEXT,
+            text_path TEXT NOT NULL
+        )`,
+        `CREATE INDEX IF NOT EXISTS snapshots_document ON snapshots(document_id)`,
+        `CREATE TABLE IF NOT EXISTS import_runs (
+            id TEXT PRIMARY KEY,
+            started_at TEXT NOT NULL,
+            finished_at TEXT,
+            source_path TEXT NOT NULL,
+            status TEXT NOT NULL,
+            report TEXT NOT NULL DEFAULT '{}'
+        )`,
+        // Every imported source file, by content. Re-imports skip files already seen in that project.
+        `CREATE TABLE IF NOT EXISTS file_hashes (
+            hash TEXT NOT NULL,
+            path TEXT NOT NULL,
+            project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            PRIMARY KEY (project_id, hash, path)
+        )`,
+        `CREATE INDEX IF NOT EXISTS file_hashes_hash ON file_hashes(hash)`,
     ],
 ]
 
@@ -132,7 +158,7 @@ const get = async (sql, args = []) => plain((await db().execute({ sql, args })).
 const run = async (sql, args = []) => db().execute({ sql, args })
 const batch = async (statements) => db().batch(statements, 'write')
 
-// 24-hex ids, same shape as the old MongoDB ids (so existing links keep working)
+// 24-hex random ids (short, URL-safe, no ordering leaks)
 const newId = () => crypto.randomBytes(12).toString('hex')
 const now = () => new Date().toISOString()
 

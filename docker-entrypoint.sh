@@ -7,7 +7,7 @@ PUID="${PUID:-1000}"
 PGID="${PGID:-1000}"
 
 if [ "$(id -u)" = "0" ]; then
-    mkdir -p /data/covers
+    mkdir -p /data/ingest /data/library /data/config
     chown -R "$PUID:$PGID" /data
     exec su-exec "$PUID:$PGID" "$@"
 fi

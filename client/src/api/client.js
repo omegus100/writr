@@ -13,7 +13,7 @@ export const setToken = (token) => {
     } catch { /* private mode: token lasts for this page load only */ }
 }
 
-// Absolute URL for paths the API returns (e.g. "/api/books/:id/cover?v=...")
+// Absolute URL for paths the API returns (e.g. a file under /api/projects)
 export const apiUrl = (path) => (path && path.startsWith('/') ? `${API_BASE_URL}${path}` : path || '')
 
 export const api = axios.create({ baseURL: `${API_BASE_URL}/api` })
