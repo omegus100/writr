@@ -9,8 +9,9 @@ const findProjectBySource = (sourceKey) => get('SELECT * FROM projects WHERE sou
 
 // What an earlier import already brought in for this project: file hashes (so they're skipped),
 // and its drafts with their text (so new drafts are compared against them).
-async function loadKnown(project, libraryDir) {
-    const hashes = new Set((await all('SELECT hash FROM file_hashes WHERE project_id = ?', [project.id])).map((r) => r.hash))
+// includeSeen: also offer files that an earlier import looked at and skipped (status 'seen')
+async function loadKnown(project, libraryDir, { includeSeen = false } = {}) {
+    const hashes = new Set((await all(`SELECT hash FROM file_hashes WHERE project_id = ?${includeSeen ? " AND status = 'imported'" : ''}`, [project.id])).map((r) => r.hash))
     const drafts = []
     for (const d of await all('SELECT * FROM drafts WHERE project_id = ? ORDER BY position', [project.id])) {
         const docs = await all('SELECT title, text_path FROM documents WHERE draft_id = ? ORDER BY position', [d.id])
@@ -89,6 +90,7 @@ async function writeProjectJson(projectId, libraryDir) {
             sourcePath: d.source_path,
             manuscript: d.manuscript_path,
             contentHash: d.content_hash,
+            note: d.note || null,
             createdAt: d.created_at,
             documents,
         })

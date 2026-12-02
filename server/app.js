@@ -30,6 +30,7 @@ app.get('/api/health', async (req, res) => {
 app.use('/api/auth', require('./routes/auth'))
 app.use('/api/ingest', require('./routes/ingest'))
 app.use('/api/projects', require('./routes/projects'))
+app.use('/api/imports', require('./routes/imports'))
 
 app.use('/api', (req, res) => res.status(404).json({ message: 'Not found' }))
 

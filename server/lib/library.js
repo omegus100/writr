@@ -19,6 +19,7 @@ const toDraft = (d) => d && ({
     internalDate: d.internal_date,
     dateSource: d.date_source,
     format: d.source_format,
+    note: d.note || null,
     manuscript: d.manuscript_path,
     reader: /\.pdf$/i.test(d.manuscript_path || '') ? 'pdf' : 'epub',
     createdAt: d.created_at,
@@ -134,4 +135,64 @@ function readProjectText(slug, rel) {
     try { return file ? fs.readFileSync(file, 'utf8') : '' } catch { return '' }
 }
 
-module.exports = { listProjects, projectBySlug, projectDetail, draftBySlug, documents, draftTexts, projectFile, readProjectText }
+// ---------- edits (Phase 4) ----------
+// Metadata only: status, titles and notes never move or rename files.
+const { run } = require('../db')
+const STATUSES = ['writing', 'shelved', 'finished', 'idea']
+const bad = (message) => Object.assign(new Error(message), { status: 400 })
+const cleanText = (v, max, field) => {
+    const s = String(v ?? '').replace(/\s+/g, ' ').trim()
+    if (!s) throw bad(`${field} can’t be empty.`)
+    if (s.length > max) throw bad(`${field} is too long (${max} characters at most).`)
+    return s
+}
+
+async function updateProject(project, { title, status, collections }) {
+    const sets = []
+    const args = []
+    if (title !== undefined) { sets.push('title = ?'); args.push(cleanText(title, 200, 'The title')) }
+    if (status !== undefined) {
+        if (!STATUSES.includes(status)) throw bad('Unknown status.')
+        sets.push('status = ?'); args.push(status)
+    }
+    if (collections !== undefined) {
+        if (!Array.isArray(collections)) throw bad('Collections must be a list.')
+        const list = [...new Set(collections.map((c) => String(c).replace(/\s+/g, ' ').trim()).filter(Boolean))].slice(0, 50)
+        sets.push('collections = ?'); args.push(JSON.stringify(list))
+    }
+    if (!sets.length) return
+    sets.push('updated_at = ?'); args.push(new Date().toISOString())
+    await run(`UPDATE projects SET ${sets.join(', ')} WHERE id = ?`, [...args, project.id])
+}
+
+// Pin a draft as current, or (draftSlug null) go back to "newest full draft"
+async function setCurrentDraft(project, draftSlug) {
+    const drafts = (await all('SELECT * FROM drafts WHERE project_id = ?', [project.id])).map(toDraft)
+    let target
+    let pinned = 1
+    if (draftSlug) {
+        target = drafts.find((d) => d.slug === draftSlug)
+        if (!target) throw Object.assign(new Error('That draft doesn’t exist.'), { status: 404 })
+    } else {
+        pinned = 0
+        const byDate = (a, b) => String(a.internalDate || '').localeCompare(String(b.internalDate || '')) || a.position - b.position
+        target = drafts.filter((d) => d.kind !== 'partial').sort(byDate).pop() || drafts.sort(byDate).pop() || null
+    }
+    await run('UPDATE projects SET current_draft_id = ?, current_draft_pinned = ?, updated_at = ? WHERE id = ?', [target?.id || null, pinned, new Date().toISOString(), project.id])
+}
+
+async function updateDraft(project, draft, { title, note }) {
+    const sets = []
+    const args = []
+    if (title !== undefined) { sets.push('title = ?'); args.push(cleanText(title, 200, 'The draft name')) }
+    if (note !== undefined) {
+        const n = String(note ?? '').trim()
+        if (n.length > 2000) throw bad('The note is too long (2000 characters at most).')
+        sets.push('note = ?'); args.push(n || null)
+    }
+    if (!sets.length) return
+    await run(`UPDATE drafts SET ${sets.join(', ')} WHERE id = ?`, [...args, draft.id])
+    await run('UPDATE projects SET updated_at = ? WHERE id = ?', [new Date().toISOString(), project.id])
+}
+
+module.exports = { STATUSES, updateProject, setCurrentDraft, updateDraft, listProjects, projectBySlug, projectDetail, draftBySlug, documents, draftTexts, projectFile, readProjectText }

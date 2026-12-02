@@ -17,6 +17,8 @@ const { readEpub, epubEntry, resolveHref, compareDrafts, mdToHtml, txtToHtml, ht
 const { requireOwner } = require('../lib/auth')
 const { sanitizeHtml, bodyOf } = require('../lib/sanitize')
 const lib = require('../lib/library')
+const { writeProjectJson } = require('../import/store')
+const config = require('../config')
 
 const router = express.Router()
 router.use(requireOwner)
@@ -60,6 +62,36 @@ router.get('/:slug', wrap(async (req, res) => {
     const detail = await lib.projectDetail(req.params.slug)
     if (!detail) return notFound(res)
     res.json(detail)
+}))
+
+// ---------- edits (Phase 4): metadata only, files never move ----------
+// PATCH /api/projects/:slug { title?, status?, collections? }
+// PUT   /api/projects/:slug/current-draft { draft: "<slug>" | null }   null = back to the newest full draft
+// PATCH /api/projects/:slug/drafts/:draft { title?, note? }
+const sendError = (res, err) => res.status(err.status || 500).json({ message: err.status ? err.message : 'Couldn’t save that.' })
+
+router.patch('/:slug', express.json(), wrap(async (req, res) => {
+    const project = await lib.projectBySlug(req.params.slug)
+    if (!project) return notFound(res)
+    try { await lib.updateProject(project, req.body || {}) } catch (err) { return sendError(res, err) }
+    await writeProjectJson(project.id, config.libraryDir)
+    res.json(await lib.projectDetail(project.slug))
+}))
+
+router.put('/:slug/current-draft', express.json(), wrap(async (req, res) => {
+    const project = await lib.projectBySlug(req.params.slug)
+    if (!project) return notFound(res)
+    try { await lib.setCurrentDraft(project, req.body?.draft || null) } catch (err) { return sendError(res, err) }
+    await writeProjectJson(project.id, config.libraryDir)
+    res.json(await lib.projectDetail(project.slug))
+}))
+
+router.patch('/:slug/drafts/:draft', express.json(), wrap(async (req, res) => {
+    const { project, draft } = await findDraft(req, res)
+    if (!draft) return
+    try { await lib.updateDraft(project, draft, req.body || {}) } catch (err) { return sendError(res, err) }
+    await writeProjectJson(project.id, config.libraryDir)
+    res.json(await lib.projectDetail(project.slug))
 }))
 
 router.get('/:slug/drafts/:draft', wrap(async (req, res) => {

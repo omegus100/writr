@@ -52,7 +52,7 @@ function looksLikeSingleProject(projects, compiled) {
     return clued.length >= Math.ceil(projects.length * 0.6)
 }
 
-async function planImport({ source, single = false, libraryDir = config.libraryDir, configDir = config.configDir, useDatabase = true }) {
+async function planImport({ source, single = false, includeSeen = false, libraryDir = config.libraryDir, configDir = config.configDir, useDatabase = true }) {
     const { compiled } = loadConfig(configDir)
     const scanned = await scanSource(source, { single })
     const dbReady = useDatabase && databaseExists()
@@ -61,7 +61,7 @@ async function planImport({ source, single = false, libraryDir = config.libraryD
     const projects = []
     for (const project of scanned) {
         const existing = dbReady ? await findProjectBySource(project.key) : null
-        const known = existing ? await loadKnown(existing, libraryDir) : null
+        const known = existing ? await loadKnown(existing, libraryDir, { includeSeen }) : null
         const { plan, payload, considered } = await analyzeProject({ key: project.key, title: project.title, files: project.files, compiled, known })
         if (existing) {
             plan.existingSlug = existing.slug

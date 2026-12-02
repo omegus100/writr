@@ -119,6 +119,10 @@ const MIGRATIONS = [
     [
         `ALTER TABLE file_hashes ADD COLUMN status TEXT NOT NULL DEFAULT 'imported'`,
     ],
+    // 3: a writer's note on a draft ("Camp NaNoWriMo 2013: just get the words down")
+    [
+        `ALTER TABLE drafts ADD COLUMN note TEXT`,
+    ],
 ]
 
 async function migrate(c) {

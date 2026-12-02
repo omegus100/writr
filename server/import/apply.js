@@ -179,7 +179,8 @@ async function applyProject({ project, plan, payload, considered = [], knownHash
             const k = `${hash}|${p}`
             if (seenRows.has(k)) continue
             seenRows.add(k)
-            sql("INSERT OR IGNORE INTO file_hashes (hash, path, project_id, status) VALUES (?,?,?,'imported')", [hash, p, projectId])
+            // a file skipped before ('seen') and imported now becomes 'imported'
+            sql("INSERT INTO file_hashes (hash, path, project_id, status) VALUES (?,?,?,'imported') ON CONFLICT (project_id, hash, path) DO UPDATE SET status = 'imported'", [hash, p, projectId])
         }
         const known = new Set(hashRows.map(([h]) => h))
         for (const f of considered) {
@@ -199,8 +200,11 @@ async function applyProject({ project, plan, payload, considered = [], knownHash
                 args: [projectId, slug, plan.title, plan.status, null, '[]', JSON.stringify(plan.categories), project.key, stamp, stamp, await ownerId()],
             })
         }
+        // review-screen edits to a project imported before (new projects get them in the INSERT)
+        if (!isNew && plan.edits?.title) sql('UPDATE projects SET title = ? WHERE id = ?', [plan.edits.title, projectId])
+        if (!isNew && plan.edits?.status) sql('UPDATE projects SET status = ? WHERE id = ?', [plan.edits.status, projectId])
         if (statements.length > (isNew ? 1 : 0)) {
-            if (currentDraftId) sql('UPDATE projects SET current_draft_id = ? WHERE id = ?', [currentDraftId, projectId])
+            if (currentDraftId) sql('UPDATE projects SET current_draft_id = ?, current_draft_pinned = ? WHERE id = ?', [currentDraftId, plan.currentDraftPinned ? 1 : 0, projectId])
             sql('UPDATE projects SET updated_at = ? WHERE id = ?', [stamp, projectId])
         }
 

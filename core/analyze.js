@@ -412,18 +412,9 @@ async function analyzeProject({ key, title, files, compiled, known = null }) {
     }
 
     // ----- order, positions, current draft -----
-    const byDate = (a, b) => String(a.date || '').localeCompare(String(b.date || '')) || naturalCompare(a.title, b.title)
-    plan.drafts = drafts.map((d) => d.entry).sort(byDate)
-    let position = Math.max(0, ...plan.existingDrafts.map((d) => d.position || 0))
-    for (const d of plan.drafts) {
-        d.position = d.action === 'import' ? ++position : null
-        d.slug = d.position ? `${String(d.position).padStart(2, '0')}-${slugify(d.title, 'draft')}` : null
-    }
-    if (!known?.pinned) {
-        const full = [...plan.existingDrafts.filter((d) => d.kind !== 'partial'), ...plan.drafts.filter((d) => d.action === 'import' && d.kind === 'full')]
-        const newest = full.sort(byDate).pop()
-        plan.currentDraft = newest ? newest.id : null
-    }
+    plan.drafts = drafts.map((d) => d.entry)
+    plan.projectPinned = Boolean(known?.pinned)
+    finalizePlan(plan)
 
     // ----- warnings about dates -----
     const counts = new Map()
@@ -448,4 +439,40 @@ async function analyzeProject({ key, title, files, compiled, known = null }) {
     return { plan, payload, considered: live }
 }
 
-module.exports = { analyzeProject, contentHash, minDate, maxDate }
+// Order drafts by date, give the imported ones positions and folder names, and pick the current
+// draft. Runs after analysis and again after the review screen edits a plan (actions, titles,
+// kinds, a chosen current draft), so the plan always stays consistent.
+//   plan.currentDraftPinned: the writer chose plan.currentDraft; keep it if it's still imported
+//   plan.projectPinned: the project already has a pinned current draft; leave it alone
+function finalizePlan(plan) {
+    // same date (copies of one file): keep the order from the first pass, so renaming can't reshuffle
+    const dateOrder = (a, b) => String(a.date || '').localeCompare(String(b.date || ''))
+    if (plan.drafts.some((d) => d.order == null)) {
+        plan.drafts.sort((a, b) => dateOrder(a, b) || naturalCompare(a.title, b.title))
+        plan.drafts.forEach((d, i) => { d.order = i })
+    }
+    const byDate = (a, b) => dateOrder(a, b) || a.order - b.order
+    plan.drafts.sort(byDate)
+    let position = Math.max(0, ...plan.existingDrafts.map((d) => d.position || 0))
+    for (const d of plan.drafts) {
+        d.position = d.action === 'import' ? ++position : null
+        d.slug = d.position ? `${String(d.position).padStart(2, '0')}-${slugify(d.title, 'draft')}` : null
+    }
+    const imported = new Set(plan.drafts.filter((d) => d.action === 'import').map((d) => d.id))
+    for (const d of plan.drafts) {
+        // a partial needs a base that will exist; otherwise it stands on its own
+        if (d.kind === 'partial' && d.baseDraft && !imported.has(d.baseDraft) && !plan.existingDrafts.some((e) => e.id === d.baseDraft)) d.baseDraft = null
+        if (d.kind === 'partial' && !d.baseDraft) d.kind = 'full'
+        d.baseTitle = d.baseDraft ? (plan.drafts.find((x) => x.id === d.baseDraft) || plan.existingDrafts.find((x) => x.id === d.baseDraft))?.title || null : null
+    }
+    const valid = (id) => imported.has(id) || plan.existingDrafts.some((e) => e.id === id)
+    if (plan.currentDraftPinned && valid(plan.currentDraft)) return plan
+    plan.currentDraftPinned = false
+    if (plan.projectPinned) { plan.currentDraft = null; return plan }
+    const full = [...plan.existingDrafts.filter((d) => d.kind !== 'partial'), ...plan.drafts.filter((d) => d.action === 'import' && d.kind === 'full')]
+    const newest = full.sort(byDate).pop() || plan.drafts.filter((d) => d.action === 'import').sort(byDate).pop()
+    plan.currentDraft = newest ? newest.id : null
+    return plan
+}
+
+module.exports = { analyzeProject, finalizePlan, contentHash, minDate, maxDate }
