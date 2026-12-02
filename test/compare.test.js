@@ -112,3 +112,22 @@ test('a draft that shares almost no text with the book is marked unrelated', () 
     assert.equal(r.get('other').unrelated, true)
     assert.ok(!r.get('v1').unrelated && !r.get('v2').unrelated)
 })
+
+test('Trash items whose text is already in an imported draft are skipped; real cut scenes stay', async () => {
+    const { makeScrivener } = require('./fixtures/builders')
+    const dir = tmpDir()
+    const book = require('path').join(dir, 'Trash Book')
+    const one = chapterText(1001, 60)
+    const two = chapterText(1002, 60)
+    makeScrivener(book, {
+        name: 'Revision',
+        chapters: [{ title: 'Chapter 1', scenes: [{ title: 'Scene', paras: one }] }, { title: 'Chapter 2', scenes: [{ title: 'Scene', paras: two }] }],
+        extra: [{ title: 'Trash', type: 'TrashFolder', docs: [{ title: 'Old Chapter 1', paras: one }, { title: 'Cut scene', paras: chapterText(1003, 30) }] }],
+    })
+    const [project] = await scanSource(dir)
+    const { plan } = await analyzeProject({ key: project.key, title: project.title, files: project.files, compiled: compileRules() })
+    const trash = Object.fromEntries(plan.items.filter((i) => i.category === 'ideas').map((i) => [i.title, i]))
+    assert.equal(trash['Old Chapter 1'].action, 'skip')
+    assert.match(trash['Old Chapter 1'].note, /already in an imported draft/)
+    assert.equal(trash['Cut scene'].action, 'import')
+})

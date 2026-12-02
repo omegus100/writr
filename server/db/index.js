@@ -115,6 +115,10 @@ const MIGRATIONS = [
         )`,
         `CREATE INDEX IF NOT EXISTS file_hashes_hash ON file_hashes(hash)`,
     ],
+    // 2: remember files that were looked at but not imported (backups, copies), so re-imports skip them
+    [
+        `ALTER TABLE file_hashes ADD COLUMN status TEXT NOT NULL DEFAULT 'imported'`,
+    ],
 ]
 
 async function migrate(c) {

@@ -23,7 +23,8 @@ async function loadKnown(project, libraryDir) {
         })
         drafts.push({ id: d.id, slug: d.slug, title: d.title, kind: d.kind, words: Number(d.word_count), date: d.internal_date, dateSource: d.date_source, position: Number(d.position), contentHash: d.content_hash, chapters })
     }
-    return { projectId: project.id, slug: project.slug, pinned: Boolean(Number(project.current_draft_pinned)), hashes, drafts }
+    const items = await all('SELECT category, hash FROM items WHERE project_id = ?', [project.id])
+    return { projectId: project.id, slug: project.slug, pinned: Boolean(Number(project.current_draft_pinned)), hashes, drafts, items }
 }
 
 async function slugTaken(slug, libraryDir) {
@@ -96,7 +97,7 @@ async function writeProjectJson(projectId, libraryDir) {
         category: it.category, title: it.title, path: it.path, sourcePath: it.source_path, hash: it.hash,
         flagged: Boolean(Number(it.flagged)), note: it.note, createdAt: it.created_at,
     }))
-    out.files = (await all('SELECT hash, path FROM file_hashes WHERE project_id = ? ORDER BY path', [projectId])).map((f) => ({ hash: f.hash, path: f.path }))
+    out.files = (await all('SELECT hash, path, status FROM file_hashes WHERE project_id = ? ORDER BY path', [projectId])).map((f) => ({ hash: f.hash, path: f.path, status: f.status }))
     const file = path.join(libraryDir, p.slug, 'project.json')
     fs.writeFileSync(`${file}.tmp`, `${JSON.stringify(out, null, 2)}\n`)
     fs.renameSync(`${file}.tmp`, file)

@@ -107,6 +107,8 @@ test('--apply writes library folders, rows and project.json; originals untouched
     const libBefore = fingerprint(lib)
     const again = await planImport({ source: ingest })
     assert.ok(again.projects.every((x) => !x.plan.drafts.some((d) => d.action === 'import') && !x.plan.items.some((i) => i.action === 'import')))
+    // skipped copies (Backup.scriv, Draft 1 Backup) were remembered too: not even offered again
+    assert.deepEqual(again.projects.map((x) => x.plan.drafts.length), [0, 0, 0])
     const out = await applyImport(again)
     assert.ok(out.outcomes.every((o) => o.changed === false))
     assert.deepEqual(await counts(), first)

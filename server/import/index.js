@@ -62,7 +62,7 @@ async function planImport({ source, single = false, libraryDir = config.libraryD
     for (const project of scanned) {
         const existing = dbReady ? await findProjectBySource(project.key) : null
         const known = existing ? await loadKnown(existing, libraryDir) : null
-        const { plan, payload } = await analyzeProject({ key: project.key, title: project.title, files: project.files, compiled, known })
+        const { plan, payload, considered } = await analyzeProject({ key: project.key, title: project.title, files: project.files, compiled, known })
         if (existing) {
             plan.existingSlug = existing.slug
             plan.title = existing.title
@@ -71,7 +71,7 @@ async function planImport({ source, single = false, libraryDir = config.libraryD
             for (const it of plan.items) if (!plan.categories.includes(it.category)) plan.categories.push(it.category)
         }
         for (const u of project.unreadable || []) plan.warnings.push(`Couldn’t read ${u}`)
-        projects.push({ project, plan, payload })
+        projects.push({ project, plan, payload, considered, knownHashes: known ? known.hashes : new Set() })
     }
     return {
         source: path.resolve(source),
@@ -103,9 +103,9 @@ async function applyImport(result) {
 
     const outcomes = []
     let failed = null
-    for (const { project, plan, payload } of result.projects) {
+    for (const { project, plan, payload, considered, knownHashes } of result.projects) {
         try {
-            const out = await applyProject({ project, plan, payload, libraryDir: result.libraryDir })
+            const out = await applyProject({ project, plan, payload, considered, knownHashes, libraryDir: result.libraryDir })
             outcomes.push({ key: project.key, title: plan.title, ...out })
         } catch (err) {
             failed = err

@@ -12,7 +12,7 @@
 const { groupProject, isManuscriptFile } = require('./classify')
 const { parseManuscript, formatOf } = require('./manuscript')
 const { parseScrivener } = require('./scrivener')
-const { compareDrafts } = require('./compare')
+const { compareDrafts, shingles, containment } = require('./compare')
 const { sha256 } = require('./lib/hash')
 const { escapeHtml } = require('./lib/html')
 const { words: toWords, naturalCompare, basename, titleFromName, slugify } = require('./lib/text')
@@ -95,6 +95,11 @@ async function analyzeProject({ key, title, files, compiled, known = null }) {
     const nextItemId = () => `i${++m}`
     const drafts = [] // { plan entry, chapters for comparison }
     const itemSeen = new Map() // content key -> where it was first seen (generated items)
+    // items already in the library count as seen, so a backup's copy isn't added on a re-import
+    for (const it of known?.items || []) {
+        itemSeen.set(`page:${it.category}:${it.hash}`, 'the library')
+        itemSeen.set(`file:${it.hash}`, 'the library')
+    }
 
     // A draft made of parsed manuscript files
     async function addDraft({ title, unitKey, parsed, files, folder, extraWarnings = [] }) {
@@ -175,6 +180,10 @@ async function analyzeProject({ key, title, files, compiled, known = null }) {
     }
 
     // ----- Scrivener projects -----
+    // Newest project first: when backups repeat the same character sheets, the copy kept is the
+    // one from the project you worked in last
+    const newest = (u) => Math.max(0, ...u.files.map((f) => f.mtime || 0))
+    groups.scrivener.sort((a, b) => newest(b) - newest(a))
     for (const unit of groups.scrivener) {
         const relFiles = unit.files.map((f) => ({ ...f, path: unit.root ? `${unit.root}/${f.path}` : f.path }))
         const label = unit.root || unit.title
@@ -241,7 +250,7 @@ async function analyzeProject({ key, title, files, compiled, known = null }) {
                 plan.items.push({ id: itemId, category: section.category, title: e.title, source, generated: !e.file, flagged: section.flagged, reason: section.reason, action: dupOf ? 'skip' : 'import', note: dupOf ? `same as in ${dupOf}` : null })
                 payload.set(itemId, e.file
                     ? { type: 'file', file: { ...e.file, path: unit.root ? `${unit.root}/${e.file.path}` : e.file.path }, ext: e.ext }
-                    : { type: 'generated', ext: '.html', content })
+                    : { type: 'generated', ext: '.html', content, text: e.text || '', trash: section.reason === 'Scrivener Trash (cut scenes)' })
             }
         }
     }
@@ -316,6 +325,7 @@ async function analyzeProject({ key, title, files, compiled, known = null }) {
         for (const d of drafts) byTitle.set(d.entry.title.toLowerCase(), [...(byTitle.get(d.entry.title.toLowerCase()) || []), d.entry])
         return [...byTitle.values()].filter((g) => g.length > 1)
     }
+    for (const d of drafts) d.entry.plainTitle = d.entry.title
     for (const same of dupGroups()) {
         if (same.some((e) => !/^scrivener/.test(e.format))) for (const e of same) if (/^scrivener/.test(e.format)) e.title = `${e.title} (Scrivener)`
     }
@@ -329,19 +339,46 @@ async function analyzeProject({ key, title, files, compiled, known = null }) {
         ...existing,
     ])
     const titleOf = (id) => drafts.find((d) => d.entry.id === id)?.entry.title || existing.find((d) => d.id === id)?.title || null
+    // A partial whose base was skipped as a copy points at the draft that copy was kept for
+    const baseOf = (id) => {
+        for (let hops = 0; id && hops < 10; hops++) {
+            const r = results.get(id)
+            if (!r || r.action !== 'skip' || !r.closestId) return id
+            id = r.closestId
+        }
+        return id
+    }
     for (const d of drafts) {
         const r = results.get(d.entry.id)
         Object.assign(d.entry, {
             contentHash: d.hash,
             kind: r.kind,
-            baseDraft: r.partialOf,
-            baseTitle: titleOf(r.partialOf),
+            baseDraft: baseOf(r.partialOf),
+            baseTitle: titleOf(baseOf(r.partialOf)),
             closest: r.closestId ? { id: r.closestId, title: titleOf(r.closestId) } : null,
             similarity: r.similarity,
             changes: r.chapterChanges,
             suggestion: r.suggestion,
             action: r.action,
         })
+    }
+
+    // ----- Trash items whose text is already in an imported draft aren't cut scenes -----
+    // (writers often move a whole old draft into the Trash when they start a revision)
+    const imported = drafts.filter((d) => results.get(d.entry.id).action === 'import' && !results.get(d.entry.id).unrelated)
+    if (imported.length || known?.drafts?.length) {
+        const inDrafts = new Set()
+        for (const d of imported) for (const h of shingles(d.chapters.map((c) => c.text).join(' '))) inDrafts.add(h)
+        for (const d of known?.drafts || []) for (const h of shingles((d.chapters || []).map((c) => c.text).join(' '))) inDrafts.add(h)
+        for (const it of plan.items) {
+            const data = payload.get(it.id)
+            if (it.action !== 'import' || !data?.trash || !data.text) continue
+            const share = containment(shingles(data.text), inDrafts)
+            if (share >= 0.95) {
+                it.action = 'skip'
+                it.note = `its text is already in an imported draft (${Math.round(share * 100)}%)`
+            }
+        }
     }
 
     // ----- drafts that aren't versions of this book become ideas (flagged), file by file -----
@@ -360,6 +397,18 @@ async function analyzeProject({ key, title, files, compiled, known = null }) {
     for (const d of drafts) {
         const r = results.get(d.entry.id)
         if (r.unrelated && d.entry.action === 'skip') d.entry.suggestion = `${d.entry.suggestion} (not a version of this book)`
+    }
+
+    // ----- titles again: a "(in Draft 1)" suffix is only kept if another imported draft shares the name -----
+    const kept = drafts.filter((d) => d.entry.action === 'import')
+    for (const d of kept) {
+        const e = d.entry
+        if (e.plainTitle && e.title !== e.plainTitle && !kept.some((o) => o !== d && o.entry.plainTitle.toLowerCase() === e.plainTitle.toLowerCase())) e.title = e.plainTitle
+    }
+    for (const d of drafts) {
+        delete d.entry.plainTitle
+        if (d.entry.baseDraft) d.entry.baseTitle = titleOf(d.entry.baseDraft)
+        if (d.entry.closest) d.entry.closest.title = titleOf(d.entry.closest.id)
     }
 
     // ----- order, positions, current draft -----
@@ -395,7 +444,8 @@ async function analyzeProject({ key, title, files, compiled, known = null }) {
             warnings.push(`“${fileDated[i - 1].title}” and “${fileDated[i].title}” have the same date and no date inside the file: check their order`)
         }
     }
-    return { plan, payload }
+    // every file that was looked at (imported or not), so a re-import can skip the unchanged ones
+    return { plan, payload, considered: live }
 }
 
 module.exports = { analyzeProject, contentHash, minDate, maxDate }

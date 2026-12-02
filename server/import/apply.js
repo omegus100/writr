@@ -48,7 +48,9 @@ function writeNew(file, data) {
 }
 
 // project: one scanned project ({ key, prefix, ... }); plan/payload from analyzeProject
-async function applyProject({ project, plan, payload, libraryDir }) {
+// considered: every source file the plan looked at; the ones not imported are remembered as
+// 'seen', so an unchanged backup isn't offered again on the next run
+async function applyProject({ project, plan, payload, considered = [], knownHashes = new Set(), libraryDir }) {
     const created = [] // paths to remove if this fails
     const statements = []
     const sql = (s, args) => statements.push({ sql: s, args })
@@ -177,7 +179,15 @@ async function applyProject({ project, plan, payload, libraryDir }) {
             const k = `${hash}|${p}`
             if (seenRows.has(k)) continue
             seenRows.add(k)
-            sql('INSERT OR IGNORE INTO file_hashes (hash, path, project_id) VALUES (?,?,?)', [hash, p, projectId])
+            sql("INSERT OR IGNORE INTO file_hashes (hash, path, project_id, status) VALUES (?,?,?,'imported')", [hash, p, projectId])
+        }
+        const known = new Set(hashRows.map(([h]) => h))
+        for (const f of considered) {
+            if (known.has(f.hash) || knownHashes.has(f.hash)) continue
+            const k = `${f.hash}|${sourcePath(f.path)}`
+            if (seenRows.has(k)) continue
+            seenRows.add(k)
+            sql("INSERT OR IGNORE INTO file_hashes (hash, path, project_id, status) VALUES (?,?,?,'seen')", [f.hash, sourcePath(f.path), projectId])
         }
 
         // ----- project row (inserted first: drafts reference it) -----

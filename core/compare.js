@@ -177,7 +177,7 @@ function compareDrafts(input) {
     const clusters = new Map()
     for (const d of full) clusters.set(find(d.id), [...(clusters.get(find(d.id)) || []), d])
     const better = (a, b) => // negative when a should be kept over b
-        (b.existing - a.existing) || (BACKUP.test(a.title) - BACKUP.test(b.title)) || (RICHNESS(b) - RICHNESS(a)) ||
+        (Boolean(b.existing) - Boolean(a.existing)) || (BACKUP.test(a.title) - BACKUP.test(b.title)) || (RICHNESS(b) - RICHNESS(a)) ||
         (trusted(b) - trusted(a)) || -byDate(a, b)
     for (const group of clusters.values()) {
         if (group.length < 2) continue
