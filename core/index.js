@@ -6,7 +6,8 @@ const { parseManuscript, formatOf, MANUSCRIPT_FORMATS } = require('./manuscript'
 const { parseScrivener } = require('./scrivener')
 const { compareDrafts } = require('./compare')
 const { splitChapters } = require('./chapters')
-const { buildEpub, readEpub } = require('./formats/epub')
+const { buildEpub, readEpub, epubEntry, resolve: resolveHref } = require('./formats/epub')
+const { mdToHtml, txtToHtml } = require('./formats/text')
 const { docxToHtml, docxProperties } = require('./formats/docx')
 const { readPdf } = require('./formats/pdf')
 const { rtfToHtml } = require('./lib/rtf')
@@ -19,6 +20,6 @@ module.exports = {
     DEFAULT_RULES, DEFAULT_CATEGORIES, compileRules, classifyPath, groupProject, matchName,
     parseManuscript, formatOf, MANUSCRIPT_FORMATS,
     parseScrivener, compareDrafts, splitChapters,
-    buildEpub, readEpub, docxToHtml, docxProperties, readPdf, rtfToHtml,
+    buildEpub, readEpub, epubEntry, resolveHref, mdToHtml, txtToHtml, docxToHtml, docxProperties, readPdf, rtfToHtml,
     sha256, text, html,
 }

@@ -49,10 +49,17 @@ function readToken(token) {
     }
 }
 
+// /api/projects/<slug>/files/... and /api/projects/<slug>/drafts/<draft>/epub/...
+const FILE_PATH = /^\/api\/projects\/[^/]+\/(files|drafts\/[^/]+\/epub)\//
+
 // Attaches req.user when a valid token is present. Never blocks.
 async function attachUser(req, res, next) {
     const header = req.get('authorization') || ''
-    const token = header.startsWith('Bearer ') ? header.slice(7) : ''
+    // Library files and EPUB images may carry the token in the URL: an <img> or a file opened in a
+    // new tab can't send an Authorization header. Only for GETs of those paths.
+    const fromQuery = req.method === 'GET' && typeof req.query.token === 'string' &&
+        FILE_PATH.test(req.path) ? req.query.token : ''
+    const token = header.startsWith('Bearer ') ? header.slice(7) : fromQuery
     const payload = token && readToken(token)
     if (payload) {
         try {

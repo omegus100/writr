@@ -104,7 +104,7 @@ async function analyzeProject({ key, title, files, compiled, known = null }) {
     // A draft made of parsed manuscript files
     async function addDraft({ title, unitKey, parsed, files, folder, extraWarnings = [] }) {
         const id = nextDraftId()
-        const single = parsed.length === 1 && !folder
+        const single = parsed.length === 1 // one file, alone or in its own folder: an EPUB/PDF is kept as-is
         const unitWarnings = [...extraWarnings]
         const chapters = parsed.flatMap(({ out, file }) => (out.chapters.length ? out.chapters : [{ title: titleFromName(file.path), html: '', text: '', words: 0, kind: 'chapter' }]))
         const formats = [...new Set(parsed.map((p) => p.out.format))]

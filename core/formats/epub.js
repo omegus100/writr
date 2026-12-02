@@ -193,4 +193,11 @@ ${files.map((f) => `<itemref idref="${f.id}"/>`).join('\n')}
     return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE', compressionOptions: { level: 6 } })
 }
 
-module.exports = { readEpub, buildEpub }
+// One file from inside an EPUB (an image a chapter refers to) -> Uint8Array | null
+async function epubEntry(bytes, path) {
+    const zip = await JSZip.loadAsync(bytes)
+    const file = zip.file(path)
+    return file ? file.async('uint8array') : null
+}
+
+module.exports = { readEpub, buildEpub, epubEntry, resolve }
