@@ -81,3 +81,35 @@ test('grouping: a .scriv folder is one unit and junk files are ignored', () => {
     assert.equal(g.ignored.length, 2)
     assert.equal(g.drafts.length, 1)
 })
+
+test('Scrivener projects are found by their contents, not only a .scriv name', () => {
+    const g = groupProject(files(
+        'drafts/Book/Draft 1/Draft 1.scrivx',
+        'drafts/Book/Draft 1/Files/Data/AAA/content.rtf',
+        'drafts/Book/Draft 1/Settings/ui.ini',
+        'drafts/Book/Draft 1/Book One.docx', // saved inside the project folder: a normal file
+        'drafts/Book/Draft 1/Draft 1 Backup/project.scrivx', // a backup project nested inside
+        'drafts/Book/Draft 1/Draft 1 Backup/Files/Docs/3.rtf',
+        'drafts/Book 2/Files/binder.backup', // no .scrivx, only Scrivener's own files
+        'drafts/Book 2/Files/Docs/docs.checksum',
+        'drafts/Book/Draft 2/Draft 2.scriv/Files/Docs/4.rtf',
+    ), rules, { title: 'Book' })
+    assert.deepEqual(g.scrivener.map((s) => [s.root, s.title, s.files.length]).sort(), [
+        ['drafts/Book 2', 'Book 2', 2],
+        ['drafts/Book/Draft 1', 'Draft 1', 3],
+        ['drafts/Book/Draft 1/Draft 1 Backup', 'Draft 1 Backup', 2],
+        ['drafts/Book/Draft 2/Draft 2.scriv', 'Draft 2', 1],
+    ])
+    assert.deepEqual(g.drafts.map((d) => d.key), ['drafts/Book/Draft 1'])
+    assert.deepEqual(g.drafts[0].files.map((f) => f.path), ['drafts/Book/Draft 1/Book One.docx'])
+    assert.equal(g.items.length, 0)
+})
+
+test('manuscripts named after the project are drafts; a plural "drafts" folder holds drafts', () => {
+    const t = { title: "At Sea's End" }
+    assert.equal(classifyPath("At Sea's End.epub", rules, t).category, 'draft')
+    assert.equal(classifyPath("(Revised) At Sea's End.pdf", rules, t).category, 'draft')
+    assert.equal(classifyPath('Sea chart.pdf', rules, t).category, 'misc')
+    assert.equal(classifyPath('drafts/Side Chapters/ch1.docx', rules, t).draftFolder, 'drafts/Side Chapters')
+    assert.equal(classifyPath('Draft 1/ch1.docx', rules, t).draftFolder, 'Draft 1')
+})

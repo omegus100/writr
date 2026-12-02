@@ -165,7 +165,7 @@ test('a failed project leaves nothing behind', async () => {
     const bad = tmpDir('writer-bad-')
     const proj = path.join(bad, 'Broken Book')
     fs.mkdirSync(path.join(proj, 'Draft 1'), { recursive: true })
-    fs.writeFileSync(path.join(proj, 'Draft 1', 'book.txt'), 'Chapter 1\n\nSome words here.\n\nChapter 2\n\nMore words.\n')
+    fs.writeFileSync(path.join(proj, 'Draft 1', 'book.txt'), `Chapter 1\n\n${chapterText(70, 40).join('\n\n')}\n\nChapter 2\n\n${chapterText(71, 40).join('\n\n')}\n`)
     const result = await planImport({ source: bad })
     // sabotage: the source file disappears between planning and applying
     fs.rmSync(path.join(proj, 'Draft 1', 'book.txt'))

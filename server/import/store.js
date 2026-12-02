@@ -21,7 +21,7 @@ async function loadKnown(project, libraryDir) {
             }
             return { title: doc.title, text }
         })
-        drafts.push({ id: d.id, slug: d.slug, title: d.title, kind: d.kind, words: Number(d.word_count), date: d.internal_date, position: Number(d.position), contentHash: d.content_hash, chapters })
+        drafts.push({ id: d.id, slug: d.slug, title: d.title, kind: d.kind, words: Number(d.word_count), date: d.internal_date, dateSource: d.date_source, position: Number(d.position), contentHash: d.content_hash, chapters })
     }
     return { projectId: project.id, slug: project.slug, pinned: Boolean(Number(project.current_draft_pinned)), hashes, drafts }
 }

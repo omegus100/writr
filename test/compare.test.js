@@ -19,7 +19,7 @@ test('real case: backups are duplicates, drafts in date order, rewritten chapter
     assert.match(d['Draft 1 Backup'].suggestion, /Identical to “Draft 1”/)
     assert.equal(d.Backup.format, 'scrivener3')
     assert.equal(d.Backup.action, 'skip')
-    assert.match(d.Backup.suggestion, /Backup of “Draft 1”/)
+    assert.match(d.Backup.suggestion, /Same text as “Draft 1”.*backup/)
 
     assert.equal(d['Draft 1'].action, 'import')
     assert.equal(d['Draft 2'].action, 'import')
@@ -71,4 +71,33 @@ test('an older near-identical copy is suggested as a skip, an unrelated draft is
     assert.equal(r.get('new').action, 'import')
     assert.equal(r.get('other').action, 'import')
     assert.ok(r.get('other').similarity < 20)
+})
+
+test('a folder holding whole manuscripts splits them into separate drafts; duplicate titles get told apart', async () => {
+    const { makeDocx, chapterParagraphs } = require('./fixtures/builders')
+    const fs = require('fs')
+    const path = require('path')
+    const { buildEpub } = require('../core')
+    const dir = tmpDir()
+    const book = path.join(dir, 'Sea Book')
+    const chapters = [1, 2, 3, 4].map((k) => ({ title: `Chapter ${k}`, paras: chapterText(500 + k, 60) }))
+    const put = async (rel, data) => { const f = path.join(book, ...rel.split('/')); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, data) }
+    // two whole versions side by side in one draft folder
+    await put('Draft 1/Book One.docx', await makeDocx({ paragraphs: chapterParagraphs(chapters), modified: '2013-01-01T00:00:00Z' }))
+    await put('Draft 1/First Draft.docx', await makeDocx({ paragraphs: chapterParagraphs(chapters.map((c, k) => ({ ...c, paras: revise(c.paras, 0.3, 600 + k) }))), modified: '2012-01-01T00:00:00Z' }))
+    // chapter files plus their compiled EPUB
+    for (const [k, c] of chapters.slice(0, 2).entries()) await put(`drafts/Side Chapters/${k + 1} - Side.docx`, await makeDocx({ paragraphs: chapterParagraphs([c]) }))
+    await put('drafts/Side Chapters/Side Chapters.epub', await buildEpub({ title: 'Side', chapters: chapters.slice(0, 3).map((c) => ({ title: c.title, html: c.paras.map((p) => `<p>${p}</p>`).join('') })) }))
+    // the same folder name in two places
+    await put('Draft 1 Backup/x.docx', await makeDocx({ paragraphs: chapterParagraphs(chapters.slice(0, 1)) }))
+    await put('Old/Draft 1 Backup/x.docx', await makeDocx({ paragraphs: chapterParagraphs(chapters.slice(1, 2)) }))
+
+    const [project] = await scanSource(dir)
+    const { plan } = await analyzeProject({ key: project.key, title: project.title, files: project.files, compiled: compileRules() })
+    const titles = plan.drafts.map((d) => d.title).sort()
+    assert.equal(titles.length, 6, titles.join(' | '))
+    assert.ok(titles.includes('Book One') && titles.includes('First Draft'))
+    assert.equal(plan.drafts.filter((d) => /Side Chapters/.test(d.title)).length, 2) // the EPUB and the chapter files
+    assert.ok(titles.includes('Draft 1 Backup (in Old)') && titles.includes('Draft 1 Backup'), titles.join(' | '))
+    assert.equal(plan.drafts.find((d) => d.title === 'First Draft').chapters, 4)
 })

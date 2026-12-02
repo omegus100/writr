@@ -38,7 +38,8 @@ const pct = (x) => Math.round(x * 100)
 const SAME = 0.95 // chapter is unchanged
 const RELATED = 0.25 // chapter is a revision of the other (3-gram containment)
 const BACKUP_SIMILAR = 0.85
-const NEAR_COPY = 0.97
+const NEAR_COPY = 0.95
+const MIN_DRAFT_WORDS = 200
 const PARTIAL_WORDS = 0.6 // a partial has under 60% of the base draft's words...
 const PARTIAL_MATCH = 0.6 // ...and at least 60% of its chapters match the base's chapters
 
@@ -148,24 +149,52 @@ function compareDrafts(input) {
         const r = results.get(d.id)
         // for a partial, "similarity" is how much of its text is also in the base draft
         Object.assign(r, { kind: 'partial', partialOf: base.id, closestId: base.id, similarity: pct(containment(d.set, base.set)) })
-    }
-
-    // 4. Backups of another draft ("Draft 1 Backup", "Backup.scriv"), then near-copies. A draft
-    //    is never skipped in favour of one that is itself skipped or named like a backup.
-    const candidates = live.filter((d) => !d.existing && results.get(d.id).kind !== 'partial' && results.get(d.id).closestId)
-    for (const d of candidates) {
-        const r = results.get(d.id)
-        const other = live.find((o) => o.id === r.closestId)
-        if (BACKUP.test(d.title) && !BACKUP.test(other.title) && r.similarity / 100 >= BACKUP_SIMILAR) {
-            Object.assign(r, { action: 'skip', suggestion: `Backup of “${other.title}” (${r.similarity}% similar): skip, or import as an older draft` })
+        // Nothing in it that the base doesn't already have: an excerpt or incomplete copy, not a revision
+        if (!d.existing && r.similarity >= 95) {
+            Object.assign(r, { action: 'skip', suggestion: `All of its text is already in “${base.title}” (${r.similarity}%): an excerpt or incomplete copy` })
         }
     }
-    for (const d of candidates) {
+
+    // 4. Copies: drafts with (nearly) the same text form a group, and the group keeps one.
+    //    Linked when similarity >= NEAR_COPY, or >= BACKUP_SIMILAR when one is named like a backup.
+    //    Grouping (not pairs) matters: an RTF, its compiled EPUB, a PDF of it and a backup project
+    //    are all one version of the book, whichever pairs happen to be closest.
+    //    Keeper: already imported > not named like a backup > richer format (a Scrivener binder
+    //    keeps structure; a PDF keeps least) > a date from inside the file > newer.
+    const RICHNESS = (d) => (/^scrivener/.test(d.format || '') && !d.untitled ? 3 : /^(docx|rtf|md|txt|mixed)$/.test(d.format || '') ? 2 : d.format === 'epub' ? 1 : 0)
+    const trusted = (d) => Boolean(d.dateSource && d.dateSource !== 'file')
+    const full = live.filter((d) => results.get(d.id).kind !== 'partial')
+    const parent = new Map(full.map((d) => [d.id, d.id]))
+    const find = (id) => (parent.get(id) === id ? id : find(parent.get(id)))
+    for (let i = 0; i < full.length; i++) {
+        for (let j = i + 1; j < full.length; j++) {
+            const [x, y] = [full[i], full[j]]
+            const s = simOf(x, y)
+            if (s >= NEAR_COPY || (s >= BACKUP_SIMILAR && BACKUP.test(x.title) !== BACKUP.test(y.title))) parent.set(find(x.id), find(y.id))
+        }
+    }
+    const clusters = new Map()
+    for (const d of full) clusters.set(find(d.id), [...(clusters.get(find(d.id)) || []), d])
+    const better = (a, b) => // negative when a should be kept over b
+        (b.existing - a.existing) || (BACKUP.test(a.title) - BACKUP.test(b.title)) || (RICHNESS(b) - RICHNESS(a)) ||
+        (trusted(b) - trusted(a)) || -byDate(a, b)
+    for (const group of clusters.values()) {
+        if (group.length < 2) continue
+        const keep = [...group].sort(better)[0]
+        for (const d of group) {
+            if (d === keep || d.existing) continue
+            const r = results.get(d.id)
+            const s = pct(simOf(d, keep))
+            const why = BACKUP.test(d.title) ? 'a backup' : RICHNESS(keep) > RICHNESS(d) ? `a copy (“${keep.title}” keeps more: ${keep.format})` : 'a copy'
+            Object.assign(r, { action: 'skip', closestId: keep.id, similarity: s, suggestion: `Same text as “${keep.title}” (${s}%): ${why}` })
+        }
+    }
+
+    // A few dozen words is a title page or a fragment, not a draft
+    for (const d of live) {
         const r = results.get(d.id)
-        const other = live.find((o) => o.id === r.closestId)
-        if (r.action === 'skip' || BACKUP.test(other.title) || results.get(other.id).action === 'skip') continue
-        if (r.similarity / 100 >= NEAR_COPY && byDate(d, other) < 0) {
-            Object.assign(r, { action: 'skip', suggestion: `Nearly identical to the newer “${other.title}” (${r.similarity}%): probably a copy` })
+        if (!d.existing && r.action === 'import' && d.words < MIN_DRAFT_WORDS) {
+            Object.assign(r, { action: 'skip', suggestion: `Only ${d.words} words: probably a title page or fragment, not a draft` })
         }
     }
 

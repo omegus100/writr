@@ -90,7 +90,8 @@ async function applyProject({ project, plan, payload, libraryDir }) {
             // originals, keeping their folder structure (relative to the draft folder's parent)
             const parent = d.sourceRoot && d.sourceRoot.includes('/') ? d.sourceRoot.slice(0, d.sourceRoot.lastIndexOf('/') + 1) : ''
             for (const f of data.files) {
-                const inside = d.sourceRoot ? f.path.slice(parent.length) : basename(f.path)
+                // sourceRoot '' = the project folder itself is the Scrivener project: keep full paths
+                const inside = d.sourceRoot != null ? f.path.slice(parent.length) : basename(f.path)
                 copyOriginal(f.abs, path.join(draftDir, 'source', ...inside.split('/')))
                 hashRows.push([f.hash, sourcePath(f.path)])
             }
@@ -116,7 +117,7 @@ async function applyProject({ project, plan, payload, libraryDir }) {
             sql(`INSERT INTO drafts (id, project_id, slug, title, position, kind, base_draft_id, word_count, internal_date, date_source,
                     source_format, source_path, manuscript_path, content_hash, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
             [draftId, projectId, draftSlug, d.title, d.position, d.kind, null, d.words, d.date, d.dateSource,
-                d.format, sourcePath(d.sourceRoot || d.source[0]), rel(projectDir, manuscript), d.contentHash, stamp])
+                d.format, sourcePath(d.sourceRoot || (d.sourceRoot === "" ? "" : d.source[0])), rel(projectDir, manuscript), d.contentHash, stamp])
 
             // documents (chapters, or Scrivener binder items) with their text, synopsis, notes, snapshots
             const docs = data.scrivener || data.chapters.map((c) => ({ ...c, depth: 0 }))

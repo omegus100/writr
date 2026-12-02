@@ -5,6 +5,7 @@ const path = require('path')
 const { parseScrivener, compileRules } = require('../core')
 const { walk } = require('../server/import/scan')
 const { makeScrivener, chapterText, tmpDir } = require('./fixtures/builders')
+const JSZip = require('../core/node_modules/jszip')
 
 const compiled = compileRules()
 
@@ -91,8 +92,33 @@ test('Scrivener 2: numbered documents, synopsis, notes, Windows-1252 text', asyn
     assert.equal(out.sections[0].entries[0].title, 'Lighthouses')
 })
 
-test('a .scriv without a binder file is reported, not crashed on', async () => {
-    const out = await parseScrivener({ files: [{ path: 'Files/Data/x/content.rtf', read: async () => new Uint8Array() }], compiled })
+// The Scrivener 2 fixture as an in-memory file list, optionally changed
+function v2Files({ drop = [], add = [] } = {}) {
+    const root = path.join(__dirname, 'fixtures', 'scrivener2', 'Old Novel.scriv')
+    return [...scrivFiles(root).filter((f) => !drop.some((re) => re.test(f.path))), ...add]
+}
+
+test('a missing .scrivx is restored from Scrivener’s zipped binder backup', async () => {
+    const root = path.join(__dirname, 'fixtures', 'scrivener2', 'Old Novel.scriv')
+    const zip = new JSZip()
+    zip.file('Old Novel.scrivx', fs.readFileSync(path.join(root, 'project.scrivx')))
+    const backup = await zip.generateAsync({ type: 'uint8array' })
+    const files = v2Files({ drop: [/\.scrivx$/], add: [{ path: 'Files/binder.backup', mtime: 0, read: async () => backup }] })
+    const out = await parseScrivener({ files, compiled })
+    assert.deepEqual(out.draft.documents.map((d) => d.title), ['Opening', 'The Letter'])
+    assert.match(out.warnings.join('\n'), /restored it from Scrivener’s own backup copy \(Files\/binder\.backup\)/)
+})
+
+test('with no binder at all, documents are read in file-number order, untitled, with a warning', async () => {
+    const out = await parseScrivener({ files: v2Files({ drop: [/\.scrivx$/] }), compiled })
+    assert.equal(out.version, 2)
+    assert.deepEqual(out.draft.documents.map((d) => d.title), ['Document 3', 'Document 4', 'Document 7'])
+    assert.equal(out.draft.documents[0].synopsis, 'The keeper counts ships before the fog.')
+    assert.match(out.warnings.join('\n'), /incomplete copy/)
+})
+
+test('a Scrivener folder with no binder and no text is reported, not crashed on', async () => {
+    const out = await parseScrivener({ files: [{ path: 'Settings/ui.ini', read: async () => new Uint8Array() }], compiled })
     assert.equal(out.draft, null)
-    assert.match(out.warnings[0], /No \.scrivx/)
+    assert.match(out.warnings[0], /nothing to import/)
 })

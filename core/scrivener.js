@@ -16,6 +16,7 @@ const { parseXml, children, child, descendants, textOf, attr } = require('./lib/
 const { rtfToHtml } = require('./lib/rtf')
 const { decodeText, countWords, extname, naturalCompare } = require('./lib/text')
 const { matchName } = require('./classify')
+const JSZip = require('jszip')
 
 // "2019-01-05 10:22:31 +0000" (Scrivener) -> ISO
 function scrivDate(value) {
@@ -36,14 +37,68 @@ function dateFromSnapshotName(name) {
 }
 
 const SKIP_FOLDER = /^(template sheets?|templates?)$/i
+// Scrivener 2 files that sit next to a document but aren't its content
+const SIDECAR = /(_notes|_synopsis)\.|\.(links|comments|footnotes|indexes|checksum|styles|xml|ini|txt)$/i
+
+// The binder XML: the .scrivx file, or, when a copy lost it, the zipped copy Scrivener keeps in
+// Files/binder.autosave or Files/binder.backup. -> { text, file, restoredFrom } | null
+async function findBinder(files) {
+    const scrivx = files.find((f) => !f.path.includes('/') && /\.scrivx$/i.test(f.path))
+    if (scrivx) return { text: decodeText(await scrivx.read()), file: scrivx, restoredFrom: null }
+    const backups = files.filter((f) => /^files\/binder\.(autosave|backup)$/i.test(f.path)).sort((a, b) => (b.mtime || 0) - (a.mtime || 0))
+    for (const backup of backups) {
+        try {
+            const zip = await JSZip.loadAsync(await backup.read())
+            const name = Object.keys(zip.files).find((n) => /\.scrivx$/i.test(n))
+            if (name) return { text: await zip.file(name).async('string'), file: backup, restoredFrom: backup.path }
+        } catch { /* not a zip (older Scrivener): try the next one */ }
+    }
+    return null
+}
+
+// No binder at all (a partial copy): the document files are still readable, in file-number order
+// (v2) or file-date order (v3), but without titles or structure.
+async function withoutBinder(files, warnings) {
+    const v2 = files.map((f) => ({ f, m: /^files\/docs\/(\d+)\.rtf$/i.exec(f.path) })).filter((x) => x.m)
+        .sort((a, b) => Number(a.m[1]) - Number(b.m[1])).map((x) => ({ file: x.f, key: x.m[1], dir: 'files/docs/', v: 2 }))
+    const v3 = files.map((f) => ({ f, m: /^files\/data\/([^/]+)\/content\.rtf$/i.exec(f.path) })).filter((x) => x.m)
+        .sort((a, b) => (a.f.mtime || 0) - (b.f.mtime || 0)).map((x) => ({ file: x.f, key: x.m[1], dir: `files/data/${x.m[1].toLowerCase()}/`, v: 3 }))
+    const found = v2.length ? v2 : v3
+    const version = v2.length ? 2 : v3.length ? 3 : files.some((f) => /^files\/data\//i.test(f.path)) ? 3 : 2
+    if (!found.length) {
+        warnings.push('No binder file, no backup copy of it, and no document text: nothing to import from this Scrivener project')
+        return { version, draft: null, sections: [], warnings }
+    }
+    const byPath = new Map(files.map((f) => [f.path.toLowerCase(), f]))
+    const documents = []
+    let latest = null
+    for (const { file, key, dir, v } of found) {
+        const body = rtfToHtml(decodeText(await file.read()))
+        const syn = byPath.get(v === 2 ? `${dir}${key}_synopsis.txt` : `${dir}synopsis.txt`)
+        const notesFile = byPath.get(v === 2 ? `${dir}${key}_notes.rtf` : `${dir}notes.rtf`)
+        const notes = notesFile ? rtfToHtml(decodeText(await notesFile.read())).text : ''
+        const date = file.mtime ? new Date(file.mtime).toISOString() : null
+        if (date && (!latest || date > latest)) latest = date
+        documents.push({
+            key, title: `Document ${key.length > 8 ? documents.length + 1 : key}`, depth: 0, kind: 'chapter',
+            html: body.html, text: body.text, words: countWords(body.text),
+            synopsis: syn ? decodeText(await syn.read()).trim() || null : null, notes: notes || null,
+            meta: {}, snapshots: [],
+        })
+    }
+    warnings.push(`No binder file and no backup copy of it: ${documents.length} document${documents.length === 1 ? '' : 's'} imported in file order, without titles (this looks like an incomplete copy of a Scrivener project)`)
+    return { version, draft: { title: 'Manuscript', date: latest, dateSource: 'file', documents, untitled: true }, sections: [], warnings }
+}
 
 async function parseScrivener({ files, compiled }) {
     const warnings = []
     const byPath = new Map(files.map((f) => [f.path.toLowerCase(), f]))
-    const scrivx = files.find((f) => !f.path.includes('/') && /\.scrivx$/i.test(f.path))
-    if (!scrivx) return { version: null, draft: null, sections: [], warnings: ['No .scrivx binder file found; imported as plain files'] }
+    const found = await findBinder(files)
+    if (!found) return withoutBinder(files, warnings)
+    if (found.restoredFrom) warnings.push(`No .scrivx binder file: restored it from Scrivener’s own backup copy (${found.restoredFrom})`)
+    const scrivx = found.file
 
-    const doc = parseXml(decodeText(await scrivx.read()))
+    const doc = parseXml(found.text)
     const root = doc.documentElement
     const version = files.some((f) => /^files\/data\//i.test(f.path)) ? 3 : files.some((f) => /^files\/docs\//i.test(f.path)) ? 2 : (/^[2-9]/.test(attr(root, 'Version') || '') ? 3 : 2)
 
@@ -70,7 +125,8 @@ async function parseScrivener({ files, compiled }) {
             return byPath.get(`${dir}${kind === 'notes' ? 'notes.rtf' : 'synopsis.txt'}`)
         }
         const base = `files/docs/${key.toLowerCase()}`
-        if (kind === 'content') return byPath.get(`${base}.rtf`) || files.find((f) => f.path.toLowerCase().startsWith(`${base}.`) && !/_(notes|synopsis)\./i.test(f.path))
+        // 12.rtf, or 12.pdf / 12.jpg for research; never the sidecar files (12.links, 12.comments...)
+        if (kind === 'content') return byPath.get(`${base}.rtf`) || files.find((f) => f.path.toLowerCase().startsWith(`${base}.`) && !SIDECAR.test(f.path))
         return byPath.get(kind === 'notes' ? `${base}_notes.rtf` : `${base}_synopsis.txt`)
     }
     const snapshotFiles = (key) => {

@@ -13,12 +13,12 @@ const DEFAULT_CATEGORIES = ['outlines', 'characters', 'world', 'ideas', 'researc
 const DEFAULT_RULES = {
     version: 1,
     rules: [
-        { category: 'outlines', words: ['outline', 'synopsis', 'synopses', 'beat sheet', 'treatment'] },
+        { category: 'outlines', words: ['outline', 'synopsis', 'synopses', 'beat sheet', 'treatment', 'plot', 'plotting', 'planning'] },
         { category: 'characters', words: ['character', 'cast'] },
         { category: 'world', words: ['world', 'worldbuilding', 'setting', 'places', 'lore', 'timeline'] },
         { category: 'ideas', words: ['idea', 'brainstorm', 'scraps', 'cut', 'deleted'] },
         { category: 'research', words: ['research', 'reference'] },
-        { category: 'draft', words: ['draft', 'final', 'revision', 'rewrite', 'rewritten', 'manuscript'], patterns: ['^v\\d+$'] },
+        { category: 'draft', words: ['draft', 'final', 'revision', 'revised', 'rewrite', 'rewritten', 'manuscript'], patterns: ['^v\\d+$'] },
         // "notes" is a guess: usually world notes, so it's flagged for review
         { category: 'world', words: ['notes'], flag: true, reason: 'notes folder: guessed world' },
         { category: 'misc', words: ['misc'] },
@@ -70,10 +70,55 @@ const isScrivFolder = (seg) => /\.scriv$/i.test(seg)
 const isManuscriptFile = (name) => Boolean(MANUSCRIPT_FORMATS[extname(name)])
 const looksLikeChapter = (name) => /\b(chapter|ch|prologue|epilogue|part|scene)\b|^\d+\b/i.test(basename(name))
 const CONTAINER_NAMES = new Set(['drafts', 'manuscripts', 'versions', 'draft', 'manuscript'])
+// Plural names: a folder that holds drafts rather than being one
+const PLURAL_CONTAINERS = new Set(['drafts', 'manuscripts', 'versions'])
+
+// Every word of the project title appears in the name: "(Revised) At Magic's End.pdf" in "At Magic's End"
+function namedAfter(name, title) {
+    const want = nameTokens(title)
+    if (!want.length) return false
+    const have = new Set(nameTokens(basename(name).replace(/\.[^.]+$/, '')))
+    return want.every((t) => have.has(t))
+}
+
+// ---------- Scrivener projects ----------
+// A Scrivener project is a folder named *.scriv, or any folder holding a .scrivx binder or
+// Scrivener's own Files/Docs (v2) or Files/Data (v3) layout. On Windows, and in copies of backups,
+// projects often lose the .scriv name, and partial copies can lose the .scrivx file too.
+const SCRIV_INTERNAL = /^([^/]+\.scrivx|(files|settings|snapshots|quicklook)\/.+)$/i
+
+function scrivenerRoots(paths) {
+    const roots = new Set()
+    for (const p of paths) {
+        const segs = p.split('/')
+        segs.forEach((seg, i) => {
+            const last = segs.length - 1
+            if (i < last && isScrivFolder(seg)) roots.add(segs.slice(0, i + 1).join('/'))
+            if (seg.toLowerCase() !== 'files') return
+            if (i + 2 <= last && /^(docs|data)$/i.test(segs[i + 1])) roots.add(segs.slice(0, i).join('/'))
+            if (i + 1 === last && /^(binder\.(backup|autosave)|version\.txt)$/i.test(segs[last])) roots.add(segs.slice(0, i).join('/'))
+        })
+        if (/\.scrivx$/i.test(segs[segs.length - 1])) roots.add(segs.slice(0, -1).join('/'))
+    }
+    // deepest first, so a backup project nested inside another project claims its own files
+    return [...roots].sort((a, b) => b.split('/').length - a.split('/').length || b.length - a.length)
+}
+
+// The project a file belongs to, if it's one of Scrivener's own files (not a DOCX someone saved
+// inside the project folder)
+function scrivenerRootOf(path, roots) {
+    for (const root of roots) {
+        if (root && !path.startsWith(`${root}/`)) continue
+        const inner = root ? path.slice(root.length + 1) : path
+        if (SCRIV_INTERNAL.test(inner)) return { root, inner }
+    }
+    return null
+}
 
 // One path (relative to the project root) -> { category, flagged, reason, draftFolder }
 // draftFolder: the folder that makes this file part of a multi-file draft, if any.
-function classifyPath(path, compiled) {
+// title: the project's title; a manuscript file named after it is a draft (a compiled book).
+function classifyPath(path, compiled, { title } = {}) {
     const segs = path.split('/')
     const file = segs[segs.length - 1]
     const folders = segs.slice(0, -1)
@@ -83,7 +128,9 @@ function classifyPath(path, compiled) {
         const rule = matchName(folders[k], compiled)
         if (!rule) continue
         if (rule.category === 'draft') {
-            draftFolder = folders.slice(0, k + 1).join('/')
+            // "drafts/Book 2/..." -> the draft is "Book 2", not everything in "drafts"
+            const container = PLURAL_CONTAINERS.has(folders[k].toLowerCase()) && k + 1 < folders.length
+            draftFolder = folders.slice(0, k + (container ? 2 : 1)).join('/')
             continue // a deeper folder ("Draft 2/Notes") can still say otherwise
         }
         return { category: rule.category, flagged: rule.flag, reason: rule.reason || `folder “${folders[k]}”`, draftFolder: null }
@@ -95,6 +142,9 @@ function classifyPath(path, compiled) {
     }
     if (isManuscriptFile(file) && (draftFolder || fileRule)) {
         return { category: 'draft', flagged: false, reason: draftFolder ? `folder “${basename(draftFolder)}”` : 'file name', draftFolder }
+    }
+    if (isManuscriptFile(file) && title && namedAfter(file, title)) {
+        return { category: 'draft', flagged: false, reason: 'named after the project', draftFolder: null }
     }
     const extCategory = compiled.extensions.get(extname(file))
     if (extCategory) return { category: extCategory, flagged: false, reason: 'file type', draftFolder: null }
@@ -114,23 +164,23 @@ function classifyPath(path, compiled) {
 //   items:     [{ file, category, flagged, reason }]
 //   ignored:   [file]
 // }
-function groupProject(files, compiled) {
+function groupProject(files, compiled, { title } = {}) {
     const out = { drafts: [], scrivener: [], items: [], ignored: [] }
     const scrivs = new Map()
     const draftFiles = []
+    const roots = scrivenerRoots(files.filter((f) => !isIgnored(f.path, compiled)).map((f) => f.path))
 
     for (const file of [...files].sort((a, b) => naturalCompare(a.path, b.path))) {
         if (isIgnored(file.path, compiled)) { out.ignored.push(file); continue }
-        const segs = file.path.split('/')
-        const scrivAt = segs.findIndex(isScrivFolder)
-        if (scrivAt >= 0) {
-            // a .scriv is one unit: never walked like normal folders
-            const root = segs.slice(0, scrivAt + 1).join('/')
-            if (!scrivs.has(root)) scrivs.set(root, { key: root, title: segs[scrivAt].replace(/\.scriv$/i, ''), root, files: [] })
-            scrivs.get(root).files.push({ ...file, path: segs.slice(scrivAt + 1).join('/') })
+        const scriv = scrivenerRootOf(file.path, roots)
+        if (scriv) {
+            // a Scrivener project is one unit: never walked like normal folders
+            const { root, inner } = scriv
+            if (!scrivs.has(root)) scrivs.set(root, { key: root || '.', title: (basename(root) || title || 'Scrivener project').replace(/\.scriv$/i, ''), root, files: [] })
+            scrivs.get(root).files.push({ ...file, path: inner })
             continue
         }
-        const c = classifyPath(file.path, compiled)
+        const c = classifyPath(file.path, compiled, { title })
         if (c.category === 'draft') draftFiles.push({ file, folder: c.draftFolder })
         else out.items.push({ file, category: c.category, flagged: c.flagged, reason: c.reason })
     }
@@ -166,4 +216,4 @@ function groupProject(files, compiled) {
     return out
 }
 
-module.exports = { DEFAULT_RULES, DEFAULT_CATEGORIES, compileRules, matchName, classifyPath, groupProject, isIgnored, isManuscriptFile }
+module.exports = { DEFAULT_RULES, DEFAULT_CATEGORIES, compileRules, matchName, classifyPath, groupProject, isIgnored, isManuscriptFile, namedAfter }
