@@ -330,3 +330,34 @@
     color: var(--color-text-muted);
     font-size: var(--text-sm);
 }
+
+.draftTitleRow {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+}
+
+.linkButton {
+    margin-left: var(--space-2);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-accent);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+    text-transform: none;
+    letter-spacing: 0;
+    cursor: pointer;
+}
+
+.linkButton:hover {
+    text-decoration: underline;
+}
+
+.note {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-style: italic;
+    color: var(--color-text-muted);
+}

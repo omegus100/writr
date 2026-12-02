@@ -4,8 +4,9 @@ A self-hosted app for writers to **import, organize, read and listen to their ow
 Each writing project holds its drafts, outlines, characters, world notes, ideas and research. You
 see all projects at once, and open one to see its current draft plus its history.
 
-Status: **Phase 1** (importer CLI) and **Phase 3** (web UI: home shelf, project page, reader) are
-done. See [SPEC.md](SPEC.md) for the full plan.
+Status: Phases **1** (importer CLI), **3** (web UI: shelf, project page, reader) and **4** (import
+review and editing) are done. See [SPEC.md](SPEC.md) for the full plan and [BACKLOG.md](BACKLOG.md)
+for feedback queued for after the planned phases.
 
 - `core/`: import, parsing and comparison. Plain CommonJS with no Express, DOM or file system, so
   the phone app can reuse it later.
@@ -97,6 +98,12 @@ Set `LOCAL_MODE=off` to require sign-in even without an account.
 - **Project page**: the current draft (Read; Listen comes later), tabs for Chapters (with Scrivener
   synopses, notes, labels and snapshots), Outline, Characters, World, Ideas, Research and any custom
   categories, and the previous drafts with **Compare to current**.
+- **Import** (in the menu): scan a folder (nothing is written), then change any decision before
+  importing: which drafts and items come in, draft names, full or partial revision, the current
+  draft, item categories (or a new one), project title and status.
+- **Editing after import**: change a project's status or title, pin any draft as current (or unpin
+  to follow the newest full draft), rename drafts and add a note ("Camp NaNoWriMo 2013"). Files
+  never move.
 - **Reader**: EPUB drafts chapter by chapter (text size, ← → keys, remembers where you were); PDF
   drafts with pdf.js.
 

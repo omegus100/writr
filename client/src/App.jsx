@@ -8,6 +8,7 @@ import { ListSkeleton } from './components/Skeleton'
 // Less-used pages load on demand (keeps the first load small; the reader pulls in pdf.js only for PDFs)
 const ProjectPage = lazy(() => import('./pages/ProjectPage'))
 const Reader = lazy(() => import('./pages/Reader'))
+const Import = lazy(() => import('./pages/Import'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Login = lazy(() => import('./pages/Login'))
 
@@ -33,6 +34,7 @@ export default function App() {
                     <Route index element={owner(<Home />)} />
                     <Route path="projects/:slug" element={owner(<ProjectPage />)} />
                     <Route path="projects/:slug/read/:draft" element={owner(<Reader />)} />
+                    <Route path="import" element={owner(<Import />)} />
                     <Route path="login" element={<Login />} />
                     <Route path="settings" element={<Settings />} />
                     <Route path="*" element={<NotFound />} />

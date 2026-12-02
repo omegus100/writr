@@ -5,9 +5,10 @@ import { errorMessage } from '../api/client'
 import ProjectCover from '../components/ProjectCover'
 import ItemViewer from '../components/ItemViewer'
 import DraftCompare from '../components/DraftCompare'
+import { StatusPicker, EditableTitle, DraftEditor, useCurrentDraftActions } from '../components/ProjectEdits'
 import { GoBackButton, buttonClass } from '../components/Buttons'
 import { DetailSkeleton } from '../components/Skeleton'
-import { STATUS, words, fullDate, monthYear, categoryLabel } from '../utils/format'
+import { words, fullDate, monthYear, categoryLabel } from '../utils/format'
 import styles from './ProjectPage.module.css'
 
 const FORMAT = { docx: 'Word', epub: 'EPUB', pdf: 'PDF', rtf: 'RTF', txt: 'Text', md: 'Markdown', mixed: 'Mixed files', scrivener2: 'Scrivener 2', scrivener3: 'Scrivener 3' }
@@ -22,6 +23,8 @@ export default function ProjectPage() {
     const { data, isLoading, error } = useProject(slug)
     const [openItem, setOpenItem] = useState(null)
     const [comparing, setComparing] = useState(null)
+    const [editingDraft, setEditingDraft] = useState(null)
+    const currentActions = useCurrentDraftActions(slug)
 
     if (isLoading) return <DetailSkeleton />
     if (error) {
@@ -49,12 +52,22 @@ export default function ProjectPage() {
             <header className={styles.header}>
                 <div className={styles.cover}><ProjectCover title={project.title} size="lg" /></div>
                 <div className={styles.headText}>
-                    <span className={styles.status}>{STATUS[project.status] || project.status}</span>
-                    <h1 className={styles.title}>{project.title}</h1>
+                    <StatusPicker project={project} />
+                    <EditableTitle project={project} className={styles.title} />
                     {current ? (
                         <div className={styles.current}>
-                            <p className={styles.kicker}>Current draft{project.currentDraftPinned ? ' (pinned)' : ''}</p>
-                            <h2 className={styles.draftTitle}>{current.title}</h2>
+                            <p className={styles.kicker}>
+                                Current draft{project.currentDraftPinned ? ' · pinned' : ' · the newest'}
+                                {project.currentDraftPinned && (
+                                    <button type="button" className={styles.linkButton} disabled={currentActions.pending} onClick={currentActions.unpin}>Unpin</button>
+                                )}
+                            </p>
+                            <div className={styles.draftTitleRow}>
+                                <h2 className={styles.draftTitle}>{current.title}</h2>
+                                {editingDraft !== current.id && <button type="button" className={styles.linkButton} onClick={() => setEditingDraft(current.id)}>Edit</button>}
+                            </div>
+                            {current.note && editingDraft !== current.id && <p className={styles.note}>{current.note}</p>}
+                            {editingDraft === current.id && <DraftEditor slug={project.slug} draft={current} onDone={() => setEditingDraft(null)} />}
                             <p className={styles.facts}>
                                 {words(current.wordCount)} · {current.documents.length} {current.format?.startsWith('scrivener') ? 'binder documents' : 'chapters'}
                                 {current.internalDate && <> · last edited {fullDate(current.internalDate)}</>}
@@ -99,6 +112,7 @@ export default function ProjectPage() {
                             <li key={d.id} className={styles.draftRow}>
                                 <div className={styles.draftMain}>
                                     <span className={styles.draftName}>{String(d.position).padStart(2, '0')} · {d.title}</span>
+                                    {d.note && <span className={styles.note}>{d.note}</span>}
                                     <span className={styles.muted}>
                                         {d.kind === 'partial' ? `Partial revision${titleOf(d.baseDraftId) ? ` of ${titleOf(d.baseDraftId)}` : ''} · ` : ''}
                                         {words(d.wordCount)} · {FORMAT[d.format] || d.format}
@@ -107,12 +121,15 @@ export default function ProjectPage() {
                                 </div>
                                 <div className={styles.draftActions}>
                                     <Link to={readerLink(project.slug, d.slug)} className={buttonClass('secondary')}>Read</Link>
+                                    <button type="button" className={buttonClass('secondary')} onClick={() => setEditingDraft(editingDraft === d.id ? null : d.id)}>Edit</button>
+                                    <button type="button" className={buttonClass('secondary')} disabled={currentActions.pending} onClick={() => currentActions.pin(d)}>Make current</button>
                                     {current && (
                                         <button type="button" className={buttonClass('secondary')} aria-expanded={comparing === d.id} onClick={() => setComparing(comparing === d.id ? null : d.id)}>
                                             {comparing === d.id ? 'Hide comparison' : 'Compare to current'}
                                         </button>
                                     )}
                                 </div>
+                                {editingDraft === d.id && <DraftEditor slug={project.slug} draft={d} onDone={() => setEditingDraft(null)} />}
                                 {comparing === d.id && <DraftCompare slug={project.slug} draft={d} current={current} />}
                             </li>
                         ))}
