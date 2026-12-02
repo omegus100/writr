@@ -101,3 +101,14 @@ test('a folder holding whole manuscripts splits them into separate drafts; dupli
     assert.ok(titles.includes('Draft 1 Backup (in Old)') && titles.includes('Draft 1 Backup'), titles.join(' | '))
     assert.equal(plan.drafts.find((d) => d.title === 'First Draft').chapters, 4)
 })
+
+test('a draft that shares almost no text with the book is marked unrelated', () => {
+    const book = [1, 2, 3].map((k) => ({ title: `Chapter ${k}`, text: chapterText(800 + k, 80).join('\n\n') }))
+    const r = compareDrafts([
+        { id: 'v1', title: 'Draft 1', words: 3000, date: '2013-01-01', contentHash: 'a', chapters: book },
+        { id: 'v2', title: 'Draft 2', words: 3000, date: '2014-01-01', contentHash: 'b', chapters: book.map((c, k) => ({ ...c, text: revise(c.text.split('\n\n'), 0.3, 900 + k).join('\n\n') })) },
+        { id: 'other', title: 'Chapters from another book', words: 1500, date: '2020-01-01', contentHash: 'c', chapters: [{ title: 'Elsewhere', text: chapterText(999, 80).join('\n\n') }] },
+    ])
+    assert.equal(r.get('other').unrelated, true)
+    assert.ok(!r.get('v1').unrelated && !r.get('v2').unrelated)
+})

@@ -40,6 +40,7 @@ const RELATED = 0.25 // chapter is a revision of the other (3-gram containment)
 const BACKUP_SIMILAR = 0.85
 const NEAR_COPY = 0.95
 const MIN_DRAFT_WORDS = 200
+const RELATED_DRAFT = 0.1 // below this similarity (and 20% containment) drafts aren't versions of each other
 const PARTIAL_WORDS = 0.6 // a partial has under 60% of the base draft's words...
 const PARTIAL_MATCH = 0.6 // ...and at least 60% of its chapters match the base's chapters
 
@@ -215,6 +216,19 @@ function compareDrafts(input) {
             if (c.removed.length) bits.push(`${c.removed.length} removed`)
             r.suggestion = `Import (${r.similarity}% similar to “${other.title}”${bits.length ? `; ${bits.join(', ')}` : ''})`
         }
+    }
+    // 6. Is each draft a version of this book at all? Drafts that share text form families; the
+    //    family with the most words is the book. A draft outside it ("chapters from another
+    //    project" saved in the drafts folder) is marked unrelated, so it isn't treated as a draft.
+    const related = (a, b) => simOf(a, b) >= RELATED_DRAFT || containment(a.set, b.set) >= RELATED_DRAFT * 2 || containment(b.set, a.set) >= RELATED_DRAFT * 2
+    const fam = new Map(live.map((d) => [d.id, d.id]))
+    const root = (id) => (fam.get(id) === id ? id : root(fam.get(id)))
+    for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) if (related(live[i], live[j])) fam.set(root(live[i].id), root(live[j].id))
+    const familyWords = new Map()
+    for (const d of live) familyWords.set(root(d.id), (familyWords.get(root(d.id)) || 0) + d.words + (d.existing ? 1e9 : 0))
+    if (familyWords.size > 1) {
+        const book = [...familyWords.entries()].sort((a, b) => b[1] - a[1])[0][0]
+        for (const d of live) if (root(d.id) !== book && !d.existing) results.get(d.id).unrelated = true
     }
     return results
 }

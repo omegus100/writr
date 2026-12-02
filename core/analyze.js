@@ -191,7 +191,12 @@ async function analyzeProject({ key, title, files, compiled, known = null }) {
 
         const draftWords = parsed.draft ? parsed.draft.documents.reduce((sum, d) => sum + d.words, 0) : 0
         if (parsed.draft && parsed.draft.documents.length && !draftWords) {
-            warnings.push(`${label}: the binder lists ${parsed.draft.documents.length} manuscript documents but their text isn’t in this copy; no draft imported`)
+            warnings.push(`${label}: the binder lists ${parsed.draft.documents.length} manuscript documents but their text isn’t in this copy; only its chapter list is imported (as an outline)`)
+            // the structure is still worth keeping: chapter titles (and any synopses) as an outline
+            const itemId = nextItemId()
+            const outlineTitle = `${unit.title} outline`
+            plan.items.push({ id: itemId, category: 'outlines', title: outlineTitle, source: label, generated: true, flagged: true, reason: 'Scrivener binder without its text', action: 'import' })
+            payload.set(itemId, { type: 'generated', ext: '.html', content: outlinePage(outlineTitle, parsed.draft.documents.map((d) => ({ ...d, kind: 'chapter' }))) })
         }
         if (parsed.draft && draftWords) {
             const id = nextDraftId()
@@ -337,6 +342,24 @@ async function analyzeProject({ key, title, files, compiled, known = null }) {
             suggestion: r.suggestion,
             action: r.action,
         })
+    }
+
+    // ----- drafts that aren't versions of this book become ideas (flagged), file by file -----
+    for (const d of [...drafts]) {
+        const r = results.get(d.entry.id)
+        if (!r.unrelated || d.entry.action !== 'import') continue
+        drafts.splice(drafts.indexOf(d), 1)
+        for (const file of payload.get(d.entry.id).files) {
+            const itemId = nextItemId()
+            plan.items.push({ id: itemId, category: 'ideas', title: titleFromName(file.path), source: file.path, generated: false, flagged: true, reason: 'shares almost no text with this project’s drafts: material from elsewhere?', action: 'import' })
+            payload.set(itemId, { type: 'file', file })
+        }
+        payload.delete(d.entry.id)
+        warnings.push(`“${d.entry.title}” shares almost no text with the other drafts, so it’s imported under ideas instead of as a draft`)
+    }
+    for (const d of drafts) {
+        const r = results.get(d.entry.id)
+        if (r.unrelated && d.entry.action === 'skip') d.entry.suggestion = `${d.entry.suggestion} (not a version of this book)`
     }
 
     // ----- order, positions, current draft -----

@@ -122,3 +122,14 @@ test('a Scrivener folder with no binder and no text is reported, not crashed on'
     assert.equal(out.draft, null)
     assert.match(out.warnings[0], /nothing to import/)
 })
+
+test('a Scrivener binder without its text is kept as a flagged outline, not a draft', async () => {
+    const { analyzeProject } = require('../core')
+    const files = v2Files({ drop: [/^Files\/Docs\//] }).map((f) => ({ ...f, path: `Book 2/${f.path}`, hash: f.path }))
+    const { plan } = await analyzeProject({ key: 'Series', title: 'Series', files, compiled })
+    assert.equal(plan.drafts.length, 0)
+    const outline = plan.items.find((i) => i.category === 'outlines')
+    assert.equal(outline.title, 'Book 2 outline')
+    assert.equal(outline.flagged, true)
+    assert.match(plan.warnings.join('\n'), /only its chapter list is imported/)
+})
