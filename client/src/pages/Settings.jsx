@@ -22,7 +22,7 @@ function applyTheme(value) {
 }
 
 export default function Settings() {
-    const { user, isOwner, logout, replaceToken } = useAuth()
+    const { user, isOwner, isLocal, logout, replaceToken } = useAuth()
     const toast = useToast()
     const [theme, setTheme] = useState(readTheme)
 
@@ -44,7 +44,13 @@ export default function Settings() {
 
             <section className={styles.card} aria-labelledby="account">
                 <h2 id="account" className={styles.h2}>Account</h2>
-                {isOwner ? (
+                {isLocal ? (
+                    <p className={styles.muted}>
+                        <strong>Local mode:</strong> no account yet, so this computer is trusted and nothing else can get in.
+                        Before using Writer from another device (or on the NAS), create an account: in the <code>server</code> folder run{' '}
+                        <code>node scripts/create-owner.js you@example.com</code>. Then sign in everywhere, this computer included.
+                    </p>
+                ) : isOwner ? (
                     <>
                         <p className={styles.muted}>Signed in as <strong>{user.email}</strong></p>
                         <div className={styles.row}>

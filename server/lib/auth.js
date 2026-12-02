@@ -52,7 +52,28 @@ function readToken(token) {
 // /api/projects/<slug>/files/... and /api/projects/<slug>/drafts/<draft>/epub/...
 const FILE_PATH = /^\/api\/projects\/[^/]+\/(files|drafts\/[^/]+\/epub)\//
 
-// Attaches req.user when a valid token is present. Never blocks.
+// ---------- local mode ----------
+// Until an owner account exists, someone using the app on this same computer is the owner: no
+// sign-in needed to try it. "This computer" means the TCP connection itself comes from loopback
+// and no proxy forwarded it (proxies add X-Forwarded-For / Forwarded), so nothing on the network,
+// a NAS reverse proxy included, gets in this way. Creating an account turns local mode off.
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
+let accountExists = false // once true it stays true (accounts aren't deleted while running)
+
+async function localModeAllowed(req) {
+    if (process.env.LOCAL_MODE === 'off') return false
+    if (!LOOPBACK.has(req.socket?.remoteAddress)) return false
+    if (req.get('x-forwarded-for') || req.get('forwarded') || req.get('x-real-ip')) return false
+    if (accountExists) return false
+    try {
+        accountExists = (await Users.count()) > 0
+    } catch { return false }
+    return !accountExists
+}
+
+const LOCAL_USER = { id: 'local', email: 'local', name: 'This computer', role: 'owner', local: true }
+
+// Attaches req.user when a valid token is present (or in local mode). Never blocks.
 async function attachUser(req, res, next) {
     const header = req.get('authorization') || ''
     // Library files and EPUB images may carry the token in the URL: an <img> or a file opened in a
@@ -69,6 +90,7 @@ async function attachUser(req, res, next) {
             }
         } catch { /* invalid id: treat as signed out */ }
     }
+    if (!req.user && (await localModeAllowed(req))) req.user = LOCAL_USER
     next()
 }
 

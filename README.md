@@ -77,11 +77,20 @@ were copied).
 ## Use the app
 
 ```
-cd server && node scripts/create-owner.js you@example.com   # once: your sign-in (asks for a password)
-npm run dev                                                 # API on :5000, site on http://localhost:3000
+npm run dev          # API on :5000, site on http://localhost:3000
 ```
 
-Everything needs sign-in: these are private manuscripts.
+**Local mode:** until an account exists, the app trusts requests from the same computer (direct
+connections only, never ones forwarded by a proxy), so there's no sign-in on your own machine.
+Before using it from another device or on the NAS, create an account; from then on everything
+needs sign-in, this computer included:
+
+```
+cd server
+node scripts/create-owner.js you@example.com
+```
+
+Set `LOCAL_MODE=off` to require sign-in even without an account.
 
 - **Home**: rows by status (Currently writing, Shelved, Finished, Ideas). Sort by last edited (the
   date inside the newest draft), title or word count.
