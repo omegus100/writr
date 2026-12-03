@@ -17,23 +17,16 @@ the NAS only downloads it. Nothing needs internet access once it's running.
 
 ## Deploy with Portainer
 
-**Private repo, so once first:** Portainer needs a GitHub token to read the repo and download the image.
-
-- GitHub → Settings → Developer settings → **Personal access tokens → Tokens (classic)** →
-  Generate new token. Scopes: **`repo`** and **`read:packages`**. Copy it.
-- Portainer → **Registries → + Add registry → Custom registry**: name `ghcr`, URL `ghcr.io`,
-  turn on **Authentication**, username `omegus100`, password = the token.
-
-Then:
+The repo ([omegus100/writr](https://github.com/omegus100/writr)) and the image are public, so
+Portainer needs no GitHub login. (The image keeps the name `writer`.)
 
 1. On the NAS, create a folder for the data, e.g. `/volume1/docker/writer`.
    - *Bringing the library you already imported on your computer?* Copy `server/data/library.db` and the
      `server/data/library` folder into it now (see "Your existing library" below).
 2. Portainer → **Stacks → + Add stack**, name `writer`.
-3. Build method **Repository**: URL `https://github.com/omegus100/writer`, reference `refs/heads/main`
-   (or the branch you're testing), compose path `docker-compose.yml`. Turn on **Authentication**:
-   username `omegus100`, personal access token = the token above.
-   Or **Web editor** and paste `docker-compose.yml` (no repo access needed then).
+3. Build method **Repository**: URL `https://github.com/omegus100/writr`, reference `refs/heads/main`
+   (or the branch you're testing), compose path `docker-compose.yml`.
+   Or **Web editor** and paste `docker-compose.yml`.
 4. **Environment variables → Advanced mode**, paste and fill in:
    ```
    SESSION_SECRET=<a long random string>
@@ -103,6 +96,14 @@ docker run -d --name writer -p 8081:5000 \
 ```
 
 Build from source instead: `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`
+
+## If the image download is refused
+
+"denied" or "unauthorized" when deploying means the image package is private. Either make it public
+(github.com → your profile → **Packages → writer → Package settings → Change visibility → Public**),
+or add it as a private registry: create a GitHub token (classic) with `read:packages`, then Portainer
+→ **Registries → + Add registry → Custom registry**, URL `ghcr.io`, Authentication on, username
+`omegus100`, password = the token.
 
 ## Settings
 
