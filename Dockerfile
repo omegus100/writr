@@ -2,7 +2,9 @@
 # All data (ingest/, library/, config/, library.db) lives in /data: mount a volume or NAS folder there.
 
 # ---- 1. Build the client ----
-FROM node:22-alpine AS client
+# Static files, the same for every platform: build once on the build machine's own platform instead of
+# again under ARM emulation (slow, and npm ci there can stall).
+FROM --platform=$BUILDPLATFORM node:22-alpine AS client
 WORKDIR /app/client
 COPY client/package.json client/package-lock.json ./
 RUN npm ci --no-audit --no-fund
