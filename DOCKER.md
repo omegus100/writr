@@ -17,13 +17,23 @@ the NAS only downloads it. Nothing needs internet access once it's running.
 
 ## Deploy with Portainer
 
+**Private repo, so once first:** Portainer needs a GitHub token to read the repo and download the image.
+
+- GitHub → Settings → Developer settings → **Personal access tokens → Tokens (classic)** →
+  Generate new token. Scopes: **`repo`** and **`read:packages`**. Copy it.
+- Portainer → **Registries → + Add registry → Custom registry**: name `ghcr`, URL `ghcr.io`,
+  turn on **Authentication**, username `omegus100`, password = the token.
+
+Then:
+
 1. On the NAS, create a folder for the data, e.g. `/volume1/docker/writer`.
    - *Bringing the library you already imported on your computer?* Copy `server/data/library.db` and the
      `server/data/library` folder into it now (see "Your existing library" below).
 2. Portainer → **Stacks → + Add stack**, name `writer`.
 3. Build method **Repository**: URL `https://github.com/omegus100/writer`, reference `refs/heads/main`
-   (or the branch you're testing), compose path `docker-compose.yml`.
-   Or **Web editor** and paste `docker-compose.yml`.
+   (or the branch you're testing), compose path `docker-compose.yml`. Turn on **Authentication**:
+   username `omegus100`, personal access token = the token above.
+   Or **Web editor** and paste `docker-compose.yml` (no repo access needed then).
 4. **Environment variables → Advanced mode**, paste and fill in:
    ```
    SESSION_SECRET=<a long random string>
