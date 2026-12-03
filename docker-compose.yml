@@ -1,5 +1,5 @@
 # Writer: one container. The database and the managed library live in /data.
-# Pulls the ready-made image from GitHub (ghcr.io/omegus100/writer); nothing is built on the NAS.
+# Pulls the ready-made image from GitHub (ghcr.io/omegus100/writr); nothing is built on the NAS.
 # Full guide: DOCKER.md
 #
 # Settings (Portainer: the stack's "Environment variables"; plain Docker: a .env file next to this):
@@ -14,7 +14,7 @@
 
 services:
   writer:
-    image: ghcr.io/omegus100/writer:${IMAGE_TAG:-latest}
+    image: ghcr.io/omegus100/writr:${IMAGE_TAG:-latest}
     # Always fetch the newest image for this tag on deploy (otherwise an old cached copy can be reused)
     pull_policy: always
     container_name: writer

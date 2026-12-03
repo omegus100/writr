@@ -12,13 +12,13 @@
 Back up that folder and you've backed up everything. Your own writing folder can be mounted
 **read-only** at `/manuscripts`: the Import page scans it and only ever copies from it.
 
-The image is built by GitHub and published as `ghcr.io/omegus100/writer` (Intel/AMD and ARM), so
+The image is built by GitHub and published as `ghcr.io/omegus100/writr` (Intel/AMD and ARM), so
 the NAS only downloads it. Nothing needs internet access once it's running.
 
 ## Deploy with Portainer
 
 The repo ([omegus100/writr](https://github.com/omegus100/writr)) and the image are public, so
-Portainer needs no GitHub login. (The image keeps the name `writer`.)
+Portainer needs no GitHub login.
 
 1. On the NAS, create a folder for the data, e.g. `/volume1/docker/writer`.
    - *Bringing the library you already imported on your computer?* Copy `server/data/library.db` and the
@@ -92,7 +92,7 @@ docker run -d --name writer -p 8081:5000 \
   -e SESSION_SECRET=change-me -e PUID=1000 -e PGID=1000 \
   -v /path/to/writer-data:/data \
   -v /path/to/writing:/manuscripts:ro \
-  ghcr.io/omegus100/writer:latest
+  ghcr.io/omegus100/writr:latest
 ```
 
 Build from source instead: `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`
@@ -100,7 +100,7 @@ Build from source instead: `docker compose -f docker-compose.yml -f docker-compo
 ## If the image download is refused
 
 "denied" or "unauthorized" when deploying means the image package is private. Either make it public
-(github.com → your profile → **Packages → writer → Package settings → Change visibility → Public**),
+(github.com → your profile → **Packages → writr → Package settings → Change visibility → Public**),
 or add it as a private registry: create a GitHub token (classic) with `read:packages`, then Portainer
 → **Registries → + Add registry → Custom registry**, URL `ghcr.io`, Authentication on, username
 `omegus100`, password = the token.
