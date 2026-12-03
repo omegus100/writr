@@ -1,10 +1,10 @@
 # Third-party software
 
-Writer only ships permissively licensed code (MIT, BSD, Apache, ISC and similar). No GPL code is
+Writr only ships permissively licensed code (MIT, BSD, Apache, ISC and similar). No GPL code is
 copied or imported. `npm run licenses` lists every package that ships in the app and flags anything
 that isn't plainly permissive. Run it after adding a dependency, and add the dependency here.
 
-## Added for Writer (Phase 1)
+## Added for Writr (Phase 1)
 
 Direct dependencies of `core/` (import, parsing and comparison):
 
@@ -42,7 +42,7 @@ Not used, on purpose:
   (BSD-3-Clause) is the likely choice for the side-by-side "Compare to current" view in a later phase.
 - Calibre, Calibre-Web, Audiobookshelf and other GPL projects: no code copied or imported.
 
-## Added for Writer (Phase 3)
+## Added for Writr (Phase 3)
 
 | Package | Version | License | Why |
 |---|---|---|---|

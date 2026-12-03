@@ -5,7 +5,7 @@ const fs = require('fs')
 const path = require('path')
 const { tmpDir, makeBookFolder, makeScrivener, chapterText, makePdf } = require('./fixtures/builders')
 
-process.env.DATA_DIR = tmpDir('writer-api-')
+process.env.DATA_DIR = tmpDir('writr-api-')
 process.env.SESSION_SECRET = 'test-secret-for-api-tests-only'
 const db = require('../server/db')
 const app = require('../server/app')
@@ -21,7 +21,7 @@ let base
 let token
 
 test.before(async () => {
-    const ingest = tmpDir('writer-api-ingest-')
+    const ingest = tmpDir('writr-api-ingest-')
     await makeBookFolder(ingest)
     makeScrivener(ingest, {
         name: 'Harrowgate',

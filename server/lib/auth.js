@@ -63,7 +63,7 @@ let accountExists = false // once true it stays true (accounts aren't deleted wh
 async function localModeAllowed(req) {
     if (process.env.LOCAL_MODE === 'off') return false
     if (!LOOPBACK.has(req.socket?.remoteAddress)) return false
-    if (req.get('x-forwarded-for') || req.get('forwarded') || req.get('x-real-ip')) return false
+    if (forwarded(req)) return false
     if (accountExists) return false
     try {
         accountExists = (await Users.count()) > 0
@@ -72,6 +72,31 @@ async function localModeAllowed(req) {
 }
 
 const LOCAL_USER = { id: 'local', email: 'local', name: 'This computer', role: 'owner', local: true }
+
+// ---------- home network mode (TRUST_HOME_NETWORK=on, the NAS default) ----------
+// Anyone reaching the app straight from a private address (your home network: 192.168.x.x, 10.x,
+// 172.16-31.x, link-local, IPv6 fc00::/7 and fe80::/10) is the owner, account or not. Requests that
+// came through a reverse proxy (X-Forwarded-For / Forwarded / X-Real-IP), which is how access from
+// outside the home is set up, and connections from public addresses still need to sign in.
+const homeNetworkOn = () => /^(on|true|1|yes)$/i.test(process.env.TRUST_HOME_NETWORK || '')
+
+function isPrivateAddress(raw) {
+    const ip = String(raw || '').toLowerCase().replace(/^::ffff:/, '')
+    const v4 = ip.split('.').map(Number)
+    if (v4.length === 4 && v4.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)) {
+        const [a, b] = v4
+        return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254)
+    }
+    return ip === '::1' || /^f[cd][0-9a-f]{2}:/.test(ip) || /^fe[89ab][0-9a-f]:/.test(ip)
+}
+
+const forwarded = (req) => Boolean(req.get('x-forwarded-for') || req.get('forwarded') || req.get('x-real-ip'))
+
+function homeNetworkAllowed(req) {
+    return homeNetworkOn() && !forwarded(req) && isPrivateAddress(req.socket?.remoteAddress)
+}
+
+const HOME_USER = { id: 'local', email: 'local', name: 'Home network', role: 'owner', local: true, homeNetwork: true }
 
 // Attaches req.user when a valid token is present (or in local mode). Never blocks.
 async function attachUser(req, res, next) {
@@ -90,6 +115,7 @@ async function attachUser(req, res, next) {
             }
         } catch { /* invalid id: treat as signed out */ }
     }
+    if (!req.user && homeNetworkAllowed(req)) req.user = HOME_USER
     if (!req.user && (await localModeAllowed(req))) req.user = LOCAL_USER
     next()
 }
@@ -117,4 +143,4 @@ function loginRateLimit(req, res, next) {
     next()
 }
 
-module.exports = { hashPassword, verifyPassword, signToken, readToken, attachUser, requireOwner, loginRateLimit }
+module.exports = { homeNetworkOn, isPrivateAddress, hashPassword, verifyPassword, signToken, readToken, attachUser, requireOwner, loginRateLimit }

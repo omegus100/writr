@@ -1,7 +1,7 @@
 {
-  "name": "writer-server",
+  "name": "writr-server",
   "version": "1.0.0",
-  "description": "Writer API server and importer",
+  "description": "Writr API server and importer",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",

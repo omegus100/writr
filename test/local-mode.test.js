@@ -3,7 +3,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const { tmpDir } = require('./fixtures/builders')
 
-process.env.DATA_DIR = tmpDir('writer-local-')
+process.env.DATA_DIR = tmpDir('writr-local-')
 process.env.SESSION_SECRET = 'test-secret-for-local-mode-only'
 const db = require('../server/db')
 const app = require('../server/app')

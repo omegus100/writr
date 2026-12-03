@@ -7,14 +7,14 @@ const crypto = require('crypto')
 const { tmpDir, makeBookFolder, makeScrivener, makeDocx, chapterParagraphs, chapterText, revise } = require('./fixtures/builders')
 
 // Server config reads DATA_DIR once, at first require
-const dataDir = tmpDir('writer-data-')
+const dataDir = tmpDir('writr-data-')
 process.env.DATA_DIR = dataDir
 const db = require('../server/db')
 const { planImport, applyImport } = require('../server/import')
 const { formatPlan } = require('../server/import/report')
 const config = require('../server/config')
 
-const ingest = tmpDir('writer-ingest-')
+const ingest = tmpDir('writr-ingest-')
 let book
 
 // Every file under a folder with its hash and modified time (to prove nothing changed)
@@ -164,7 +164,7 @@ test('re-import adds only new material: a new v3 becomes the next draft and the 
 })
 
 test('a failed project leaves nothing behind', async () => {
-    const bad = tmpDir('writer-bad-')
+    const bad = tmpDir('writr-bad-')
     const proj = path.join(bad, 'Broken Book')
     fs.mkdirSync(path.join(proj, 'Draft 1'), { recursive: true })
     fs.writeFileSync(path.join(proj, 'Draft 1', 'book.txt'), `Chapter 1\n\n${chapterText(70, 40).join('\n\n')}\n\nChapter 2\n\n${chapterText(71, 40).join('\n\n')}\n`)

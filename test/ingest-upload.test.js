@@ -5,7 +5,7 @@ const fs = require('fs')
 const path = require('path')
 const { tmpDir } = require('./fixtures/builders')
 
-process.env.DATA_DIR = tmpDir('writer-upload-')
+process.env.DATA_DIR = tmpDir('writr-upload-')
 process.env.SESSION_SECRET = 'test-secret-for-upload-tests-only'
 const db = require('../server/db')
 const app = require('../server/app')

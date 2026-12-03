@@ -1,6 +1,6 @@
 # Self-hosting with Docker (Portainer / Synology Container Manager)
 
-**One container** (`writer`) serves the website and the API. All of the app's data is in **`/data`**:
+**One container** (`writr`) serves the website and the API. All of the app's data is in **`/data`**:
 
 ```
 /data/library.db   the database (SQLite, one file)
@@ -20,44 +20,47 @@ the NAS only downloads it. Nothing needs internet access once it's running.
 The repo ([omegus100/writr](https://github.com/omegus100/writr)) and the image are public, so
 Portainer needs no GitHub login.
 
-1. On the NAS, create a folder for the data, e.g. `/volume1/docker/writer`.
+1. On the NAS, create a folder for the data, e.g. `/volume1/docker/writr`.
    - *Bringing the library you already imported on your computer?* Copy `server/data/library.db` and the
      `server/data/library` folder into it now (see "Your existing library" below).
-2. Portainer → **Stacks → + Add stack**, name `writer`.
+2. Portainer → **Stacks → + Add stack**, name `writr`.
 3. Build method **Repository**: URL `https://github.com/omegus100/writr`, reference `refs/heads/main`
    (or the branch you're testing), compose path `docker-compose.yml`.
    Or **Web editor** and paste `docker-compose.yml`.
-4. **Environment variables → Advanced mode**, paste and fill in:
+4. **Environment variables → Advanced mode**, paste and fill in (one `NAME=value` per line, no
+   comments, no empty values):
    ```
    SESSION_SECRET=<a long random string>
-   DATA_PATH=/volume1/docker/writer
-   MANUSCRIPTS_PATH=/volume1/<share>/writing
+   DATA_PATH=/volume1/docker/writr
    PUID=1026
    PGID=100
    APP_PORT=8081
    ```
    `PUID`/`PGID` = the NAS user that should own the files (Synology: SSH in and run `id`, or use your
-   admin user; 1026/100 is common). That user also needs read access to `MANUSCRIPTS_PATH`.
-   Leave `DATA_PATH` out to use a Docker volume instead of a folder; leave `MANUSCRIPTS_PATH` out if
-   you'll upload instead. The Library app uses 8080, so Writer defaults to 8081.
+   admin user; 1026/100 is common). Leave `DATA_PATH` out to use a Docker volume instead of a folder.
+   The Library app uses 8080, so Writr defaults to 8081.
+   Optional: `MANUSCRIPTS_PATH=<your writing folder>` (see Importing). The folder must exist, or
+   the deploy fails with "Bind mount failed".
 5. **Deploy the stack.** The container turns *healthy* in under a minute.
-6. Open `http://<nas-ip>:8081`. The first time, it asks you to **create your account** with a
-   setup code: Containers → **writer** → **Logs**, and copy the code from the box that says
-   "No account yet". (The code changes every time the container restarts and stops working once the
-   account exists.)
-   - Or from the console: Containers → writer → **>_ Console** → Connect,
-     `node scripts/create-owner.js you@example.com`. The same command resets a forgotten password.
+6. Open `http://<nas-ip>:8081`. No account needed: anyone on your home network goes straight in
+   (see "Sign-in" below).
 
-**Updating:** Stacks → writer → **Pull and redeploy**. Pin a version with `IMAGE_TAG=0.1.0`.
+**Updating:** Stacks → writr → **Pull and redeploy**. Pin a version with `IMAGE_TAG=0.1.0`.
 
 ## Importing
 
-Open **Import** in the app. With `MANUSCRIPTS_PATH` set, leave the folder empty and press **Scan**:
-it scans `/manuscripts` (each folder inside is one project). Nothing is written until you press
-Import, and re-scanning later only offers what's new or changed.
+1. Copy your writing into the **ingest** folder, `<DATA_PATH>/ingest` (e.g.
+   `/volume1/docker/writr/ingest`), with File Station: one folder per book. The folder appears after
+   the first start.
+2. In the app, open **Import**, leave the folder box empty and press **Scan**. Nothing is written
+   until you press **Import**, and your files are only ever copied.
+3. Re-scanning later only offers what's new or changed.
+
+Or skip the copying: set `MANUSCRIPTS_PATH` to the folder your writing already lives in. It's
+mounted read-only at `/manuscripts`, and Scan uses it by default instead of ingest. Nothing is
+imported until you scan and press Import.
 
 Other ways in:
-- Copy folders into `<DATA_PATH>/ingest` on the NAS and scan `/data/ingest`.
 - Upload: `PUT /api/ingest/files/<path>` (signed in).
 - Command line, in the container console:
   `node /app/scripts/import.js /manuscripts` (dry run), then add `--apply`.
@@ -68,34 +71,45 @@ Everything you imported on your computer is in `writer/server/data/`: `library.d
 `library/` folder. File paths in the database are relative, so the two can be copied as they are.
 Copy both into the NAS data folder **before the first start** (or stop the stack, copy, start again).
 
-Your computer used local mode (no account), so the NAS will ask you to create one with the setup
-code on first open. If `MANUSCRIPTS_PATH` points at the same writing folder you imported from,
-scanning it on the NAS finds nothing new.
+Your projects show up as soon as it starts. Scanning the same writing again on the NAS (in ingest
+or `MANUSCRIPTS_PATH`) finds nothing new.
 
 ## Backups
 
 - **Simplest:** include the data folder in Hyper Backup / your NAS backup. For a perfectly
-  consistent copy of the database, stop the container first (Stacks → writer → Stop), or schedule
+  consistent copy of the database, stop the container first (Stacks → writr → Stop), or schedule
   the backup for when you're not importing.
 - Your manuscripts folder is never written to, so back it up as you already do.
 
 ## Synology Container Manager (without Portainer)
 
-Container Manager → **Project → Create** → folder `/volume1/docker/writer-stack` → *Create
+Container Manager → **Project → Create** → folder `/volume1/docker/writr-stack` → *Create
 docker-compose.yml* → paste `docker-compose.yml`. Put the settings in a `.env` file in that folder
 (from `.env.docker.example`), then start.
 
 ## Plain Docker
 
 ```
-docker run -d --name writer -p 8081:5000 \
+docker run -d --name writr -p 8081:5000 \
   -e SESSION_SECRET=change-me -e PUID=1000 -e PGID=1000 \
-  -v /path/to/writer-data:/data \
+  -v /path/to/writr-data:/data \
   -v /path/to/writing:/manuscripts:ro \
   ghcr.io/omegus100/writr:latest
 ```
 
 Build from source instead: `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`
+
+## Sign-in
+
+`TRUST_HOME_NETWORK=on` (the default) means no account: anyone opening Writr straight from your
+home network (private addresses: 192.168.x.x, 10.x.x.x, 172.16–31.x.x) is the owner. Requests that
+come through a reverse proxy (how access from outside the home is set up) or from a public address
+still have to sign in.
+
+Want sign-in everywhere instead (e.g. you share your network)? Set `TRUST_HOME_NETWORK=off`. The
+first start then prints a **setup code** in the container's log (Containers → writr → Logs); enter it
+on the sign-in page to create your account. Forgot the password: Containers → writr → **>_ Console**,
+`node scripts/create-owner.js you@example.com`.
 
 ## If the image download is refused
 
@@ -110,11 +124,12 @@ or add it as a private registry: create a GitHub token (classic) with `read:pack
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `SESSION_SECRET` | (required) | Signs sign-ins. Keep it private and stable. |
-| `DATA_PATH` | `writer-data` volume | Where `/data` lives on the NAS |
+| `DATA_PATH` | `writr-data` volume | Where `/data` lives on the NAS |
 | `MANUSCRIPTS_PATH` | — | Your writing folder, mounted read-only at `/manuscripts` |
 | `PUID` / `PGID` | `1000` / `1000` | Owner of the files in the data folder |
 | `APP_PORT` | `8081` | Port on the NAS |
 | `IMAGE_TAG` | `latest` | Image version |
+| `TRUST_HOME_NETWORK` | `on` | No sign-in from your home network; `off` = always sign in |
 | `TZ` | `UTC` | Timezone |
 
 ## Health and outside access

@@ -51,7 +51,7 @@ export default function Login() {
                 <h1 className={styles.title}>Create your account</h1>
                 <p style={muted}>
                     First start: there’s no account yet. The server printed a <strong>setup code</strong> in its
-                    log (on a NAS: the container’s Log tab, or <code>docker logs writer</code>).
+                    log (on a NAS: the container’s Log tab, or <code>docker logs writr</code>).
                 </p>
                 <form onSubmit={(e) => run(e, () => setupOwner(code, email, password), 'Couldn’t create the account.')} className={styles.card}>
                     <TextInput label="Setup code" name="code" autoComplete="off" placeholder="XXXX-XXXX-XXXX" value={code} onChange={(e) => setCode(e.target.value)} />

@@ -30,7 +30,7 @@ export default function Layout() {
                 <div className={styles.headerInner}>
                     <Link to="/" className={styles.brand}>
                         <Icon d={ICONS.library} />
-                        <span className={styles.brandText}>Writer</span>
+                        <span className={styles.brandText}>Writr</span>
                     </Link>
 
                     <nav className={styles.nav} aria-label="Main">

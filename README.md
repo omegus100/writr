@@ -1,4 +1,4 @@
-# Writer
+# Writr
 
 A self-hosted app for writers to **import, organize, read and listen to their own manuscripts**.
 Each writing project holds its drafts, outlines, characters, world notes, ideas and research. You

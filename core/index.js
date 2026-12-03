@@ -1,4 +1,4 @@
-// @writer/core: import, parsing and comparison logic shared by the server and (later) the phone
+// @writr/core: import, parsing and comparison logic shared by the server and (later) the phone
 // app. Pure: no Express, no DOM, no file system. Callers pass bytes in and get data back.
 const { analyzeProject, finalizePlan, contentHash } = require('./analyze')
 const { DEFAULT_RULES, DEFAULT_CATEGORIES, compileRules, classifyPath, groupProject, matchName } = require('./classify')

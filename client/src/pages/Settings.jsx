@@ -44,12 +44,18 @@ export default function Settings() {
 
             <section className={styles.card} aria-labelledby="account">
                 <h2 id="account" className={styles.h2}>Account</h2>
-                {isLocal ? (
+                {user?.homeNetwork ? (
+                    <p className={styles.muted}>
+                        <strong>Home network:</strong> no account needed. Anyone opening Writr from your home network can use it;
+                        access from outside (through a reverse proxy) needs sign-in. To always require sign-in, set{' '}
+                        <code>TRUST_HOME_NETWORK=off</code> in the stack’s settings.
+                    </p>
+                ) : isLocal ? (
                     <p className={styles.muted}>
                         <strong>Local mode:</strong> no account yet, so this computer is trusted and nothing else can get in.
-                        To use Writer from another device, create an account: open Writer on that device and enter the setup code
+                        To use Writr from another device, create an account: open Writr on that device and enter the setup code
                         printed in the server’s window, or in the <code>server</code> folder run <code>node scripts/create-owner.js you@example.com</code>.
-                        Then sign in everywhere, this computer included. (On the NAS you always sign in.)
+                        Then sign in everywhere, this computer included.
                     </p>
                 ) : isOwner ? (
                     <>

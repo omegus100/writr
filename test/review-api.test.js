@@ -5,7 +5,7 @@ const fs = require('fs')
 const path = require('path')
 const { tmpDir, makeBookFolder } = require('./fixtures/builders')
 
-process.env.DATA_DIR = tmpDir('writer-review-')
+process.env.DATA_DIR = tmpDir('writr-review-')
 process.env.SESSION_SECRET = 'test-secret-for-review-tests-only'
 const db = require('../server/db')
 const app = require('../server/app')
@@ -19,7 +19,7 @@ let token
 let ingest
 
 test.before(async () => {
-    ingest = tmpDir('writer-review-ingest-')
+    ingest = tmpDir('writr-review-ingest-')
     await makeBookFolder(ingest)
     await db.init()
     token = signToken(await users.create({ email: 'owner@example.test', passwordHash: await hashPassword('correct horse battery') }))

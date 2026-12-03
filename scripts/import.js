@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Import manuscripts into the Writer library.
+// Import manuscripts into the Writr library.
 //
 //   node scripts/import.js [folder] [options]
 //

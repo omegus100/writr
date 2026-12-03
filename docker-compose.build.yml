@@ -1,7 +1,7 @@
 # Optional overlay: build the image from this folder instead of pulling it.
 #   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 services:
-  writer:
+  writr:
     build: .
-    image: writer-app:local
+    image: writr-app:local
     pull_policy: build

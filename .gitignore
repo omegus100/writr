@@ -129,6 +129,6 @@ server/uploads/
 # Local SQLite database and cover files (real data)
 /server/data/
 
-# Writer data (ingest, library, config, database): real manuscripts, never commit
+# Writr data (ingest, library, config, database): real manuscripts, never commit
 /data/
 /server/data-sample/

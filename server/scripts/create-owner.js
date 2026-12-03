@@ -7,7 +7,7 @@
 //      non-interactive
 //
 // Uses DATABASE_URL (default: the local data/library.db). In Docker:
-//   docker exec -it writer node scripts/create-owner.js you@example.com
+//   docker exec -it writr node scripts/create-owner.js you@example.com
 
 const readline = require('readline')
 const config = require('../config')

@@ -11,12 +11,12 @@ const crypto = require('crypto')
 
 const dataDir = path.join(__dirname, '..', 'server', 'data-sample')
 process.env.DATA_DIR = dataDir
-process.env.SESSION_SECRET ||= crypto.createHash('sha256').update(`writer-sample:${dataDir}`).digest('hex') // stable: sign-ins survive restarts
+process.env.SESSION_SECRET ||= crypto.createHash('sha256').update(`writr-sample:${dataDir}`).digest('hex') // stable: sign-ins survive restarts
 
 async function build() {
     const { tmpDir, makeBookFolder, makeScrivener, chapterText, makePdf } = require('../test/fixtures/builders')
     fs.rmSync(dataDir, { recursive: true, force: true })
-    const ingest = tmpDir('writer-sample-ingest-')
+    const ingest = tmpDir('writr-sample-ingest-')
     await makeBookFolder(ingest)
     makeScrivener(ingest, {
         name: 'Harrowgate',
@@ -49,7 +49,7 @@ async function build() {
 
     const { users } = require('../server/db/repos')
     const { hashPassword } = require('../server/lib/auth')
-    const email = 'sample@writer.test'
+    const email = 'sample@writr.test'
     const password = crypto.randomBytes(9).toString('base64url')
     await users.create({ email, passwordHash: await hashPassword(password) })
     fs.writeFileSync(path.join(dataDir, 'LOGIN.txt'), `Sample library login (test data only)\nemail: ${email}\npassword: ${password}\n`)

@@ -10,7 +10,8 @@ db.init()
         return require('./db/repos').users.count()
     })
     .then((accounts) => {
-        if (accounts === 0) require('./lib/setup').announce()
+        if (require('./lib/auth').homeNetworkOn()) console.log('Home network mode: no sign-in needed from your home network (TRUST_HOME_NETWORK=on).')
+        else if (accounts === 0) require('./lib/setup').announce()
         app.listen(config.port, () => console.log(`Listening on port ${config.port}`))
     })
     .catch((err) => {

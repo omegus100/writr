@@ -43,7 +43,7 @@ async function writeProjectJson(projectId, libraryDir) {
     const drafts = await all('SELECT * FROM drafts WHERE project_id = ? ORDER BY position', [projectId])
     const slugOf = (id) => drafts.find((d) => d.id === id)?.slug || null
     const out = {
-        format: 'writer-project',
+        format: 'writr-project',
         version: 1,
         id: p.id,
         title: p.title,
